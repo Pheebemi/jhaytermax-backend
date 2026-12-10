@@ -7,10 +7,66 @@ from .models import Order, OrderItem, State, Location
 from .stock import reserve_stock
 
 
+# Official ISO 3166-2:NG codes; used to fill in the code when an admin adds a state.
+NIGERIAN_STATES = {
+    'Abia': 'AB', 'Adamawa': 'AD', 'Akwa Ibom': 'AK', 'Anambra': 'AN', 'Bauchi': 'BA',
+    'Bayelsa': 'BY', 'Benue': 'BE', 'Borno': 'BO', 'Cross River': 'CR', 'Delta': 'DE',
+    'Ebonyi': 'EB', 'Edo': 'ED', 'Ekiti': 'EK', 'Enugu': 'EN', 'FCT (Abuja)': 'FC',
+    'Gombe': 'GO', 'Imo': 'IM', 'Jigawa': 'JI', 'Kaduna': 'KD', 'Kano': 'KN',
+    'Katsina': 'KT', 'Kebbi': 'KE', 'Kogi': 'KO', 'Kwara': 'KW', 'Lagos': 'LA',
+    'Nasarawa': 'NA', 'Niger': 'NI', 'Ogun': 'OG', 'Ondo': 'ON', 'Osun': 'OS',
+    'Oyo': 'OY', 'Plateau': 'PL', 'Rivers': 'RI', 'Sokoto': 'SO', 'Taraba': 'TA',
+    'Yobe': 'YO', 'Zamfara': 'ZA',
+}
+
+
+def unique_state_code(name, exclude_id=None):
+    """A unique short code for a state: the official one if known, else initials."""
+    taken = set(State.objects.exclude(id=exclude_id).values_list('code', flat=True))
+    official = {k.lower(): v for k, v in NIGERIAN_STATES.items()}
+    base = official.get(name.strip().lower()) or official.get('fct (abuja)' if name.strip().lower() in ('fct', 'abuja') else '')
+    if not base:
+        letters = ''.join(ch for ch in name.upper() if ch.isalpha())
+        base = (letters[:2] or 'ST')
+    code, n = base, 2
+    while code in taken:
+        code = f"{base}{n}"
+        n += 1
+    return code[:10]
+
+
 class StateSerializer(serializers.ModelSerializer):
+    code = serializers.CharField(max_length=10, required=False, allow_blank=True)
+    area_count = serializers.SerializerMethodField()
+
     class Meta:
         model = State
-        fields = ['id', 'name', 'code', 'is_active']
+        fields = ['id', 'name', 'code', 'is_active', 'area_count']
+
+    def get_area_count(self, obj):
+        return obj.locations.filter(is_active=True).count()
+
+    def validate_name(self, value):
+        value = value.strip()
+        qs = State.objects.filter(name__iexact=value)
+        if self.instance:
+            qs = qs.exclude(id=self.instance.id)
+        if qs.exists():
+            raise serializers.ValidationError(f'{value} is already in your list.')
+        return value
+
+    def validate(self, attrs):
+        # The code is unique, so a blank one would collide with the next blank one.
+        # Fill it in when creating a state, or when an edit clears it.
+        if self.instance is None or 'code' in attrs:
+            exclude_id = self.instance.id if self.instance else None
+            name = attrs.get('name') or self.instance.name
+            code = (attrs.get('code') or '').strip().upper() or unique_state_code(name, exclude_id)
+            clash = State.objects.filter(code=code).exclude(id=exclude_id).first()
+            if clash:
+                raise serializers.ValidationError({'code': f'Code {code} is already used by {clash.name}.'})
+            attrs['code'] = code
+        return attrs
 
 
 class LocationSerializer(serializers.ModelSerializer):
@@ -27,6 +83,18 @@ class LocationSerializer(serializers.ModelSerializer):
         if value < 0:
             raise serializers.ValidationError('Delivery fee cannot be negative.')
         return value
+
+    def validate(self, attrs):
+        state = attrs.get('state') or (self.instance.state if self.instance else None)
+        name = (attrs.get('name') or (self.instance.name if self.instance else '')).strip()
+        if 'name' in attrs:
+            attrs['name'] = name
+        clash = Location.objects.filter(state=state, name__iexact=name)
+        if self.instance:
+            clash = clash.exclude(id=self.instance.id)
+        if state and name and clash.exists():
+            raise serializers.ValidationError({'name': f'{name} is already an area in {state.name}.'})
+        return attrs
 
 
 class OrderItemSerializer(serializers.ModelSerializer):

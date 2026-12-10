@@ -236,12 +236,36 @@ class StateViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAdminOrReadOnly]
     pagination_class = None
 
+    def get_permissions(self):
+        if self.action == 'add_nigeria':
+            return [IsSiteAdmin()]
+        return super().get_permissions()
+
     def get_queryset(self):
         qs = State.objects.all()
-        # Admins managing delivery areas see switched-off states too.
+        # Admins managing delivery areas see every state, including empty/off ones.
         if is_site_admin(self.request.user) and self.request.query_params.get('all'):
             return qs
-        return qs.filter(is_active=True)
+        # Shoppers only see states they can actually choose an area in.
+        return qs.filter(is_active=True, locations__is_active=True).distinct()
+
+    @action(detail=False, methods=['post'])
+    def add_nigeria(self, request):
+        """Add any of Nigeria's 36 states + FCT that aren't in the list yet.
+
+        They're added switched on but with no areas, so they only appear at
+        checkout once the admin adds an area and fee.
+        """
+        from .serializers import NIGERIAN_STATES, unique_state_code
+
+        existing = {name.lower() for name in State.objects.values_list('name', flat=True)}
+        added = []
+        for name in sorted(NIGERIAN_STATES):
+            if name.lower() in existing or (name == 'FCT (Abuja)' and existing & {'fct', 'abuja'}):
+                continue
+            added.append(State.objects.create(name=name, code=unique_state_code(name), is_active=True))
+        data = StateSerializer(State.objects.all(), many=True).data
+        return Response({'added': len(added), 'states': data})
 
     def perform_destroy(self, instance):
         if Order.objects.filter(delivery_location__state=instance).exists():
@@ -263,7 +287,7 @@ class LocationViewSet(viewsets.ModelViewSet):
         state_id = self.request.query_params.get('state_id')
         if state_id:
             qs = qs.filter(state_id=state_id)
-        return qs
+        return qs.order_by('state__name', 'name')
 
     def perform_destroy(self, instance):
         if instance.orders.exists():

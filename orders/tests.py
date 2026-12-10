@@ -208,3 +208,72 @@ class GuestPaymentTests(APITestCase):
     def test_webhook_refused_without_secret(self):
         res = self.client.post('/api/payments/webhook/', {'event': 'charge.completed', 'data': {}}, format='json')
         self.assertEqual(res.status_code, 401)
+
+
+class DeliveryAreaTests(APITestCase):
+    """Admin sets up where they deliver and the fee; shoppers pick from it at checkout."""
+
+    def setUp(self):
+        self.admin = User.objects.create_user('boss', 'boss@example.com', 'pass12345', role='admin')
+        self.client.force_authenticate(self.admin)
+
+    def test_admin_can_add_several_states_without_codes(self):
+        # Used to fail on the second state: blank codes collided on the unique field.
+        for name in ('Oyo', 'Ogun', 'Kano'):
+            res = self.client.post('/api/orders/states/', {'name': name}, format='json')
+            self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(
+            dict(State.objects.values_list('name', 'code')), {'Oyo': 'OY', 'Ogun': 'OG', 'Kano': 'KN'}
+        )
+
+    def test_unknown_state_names_get_unique_codes_and_duplicates_are_refused(self):
+        a = self.client.post('/api/orders/states/', {'name': 'Region One'}, format='json').data
+        b = self.client.post('/api/orders/states/', {'name': 'Region Two'}, format='json').data
+        self.assertNotEqual(a['code'], b['code'])
+        dup = self.client.post('/api/orders/states/', {'name': 'region one'}, format='json')
+        self.assertEqual(dup.status_code, 400)
+
+    def test_add_all_nigerian_states_is_idempotent(self):
+        State.objects.create(name='Lagos', code='LA')
+        res = self.client.post('/api/orders/states/add_nigeria/')
+        self.assertEqual(res.data['added'], 36)
+        self.assertEqual(State.objects.count(), 37)
+        self.assertEqual(self.client.post('/api/orders/states/add_nigeria/').data['added'], 0)
+
+    def test_buyers_cannot_add_states(self):
+        self.client.force_authenticate(User.objects.create_user('ada', 'ada@example.com', 'pass12345'))
+        self.assertEqual(self.client.post('/api/orders/states/add_nigeria/').status_code, 403)
+        self.assertEqual(self.client.post('/api/orders/states/', {'name': 'Oyo'}, format='json').status_code, 403)
+
+    def test_shoppers_only_see_states_with_an_active_area_and_the_fee(self):
+        oyo = State.objects.create(name='Oyo', code='OY')
+        State.objects.create(name='Kano', code='KN')  # no areas yet
+        self.client.post('/api/orders/locations/', {'state_id': oyo.id, 'name': 'Bodija', 'delivery_fee': '1500'}, format='json')
+        off = self.client.post('/api/orders/locations/', {'state_id': oyo.id, 'name': 'Ring Road', 'delivery_fee': '900'}, format='json').data
+        self.client.patch(f"/api/orders/locations/{off['id']}/", {'is_active': False}, format='json')
+
+        self.client.force_authenticate(None)
+        states = self.client.get('/api/orders/states/').data
+        self.assertEqual([s['name'] for s in states], ['Oyo'])
+        areas = self.client.get('/api/orders/locations/', {'state_id': oyo.id}).data
+        self.assertEqual([(a['name'], a['delivery_fee']) for a in areas], [('Bodija', '1500.00')])
+
+    def test_duplicate_area_in_same_state_is_refused(self):
+        oyo = State.objects.create(name='Oyo', code='OY')
+        payload = {'state_id': oyo.id, 'name': 'Bodija', 'delivery_fee': '1500'}
+        self.assertEqual(self.client.post('/api/orders/locations/', payload, format='json').status_code, 201)
+        payload['name'] = ' bodija '
+        self.assertEqual(self.client.post('/api/orders/locations/', payload, format='json').status_code, 400)
+
+    def test_checkout_charges_the_admins_fee(self):
+        oyo = State.objects.create(name='Oyo', code='OY')
+        area = self.client.post('/api/orders/locations/', {'state_id': oyo.id, 'name': 'Bodija', 'delivery_fee': '2500'}, format='json').data
+        product = Product.objects.create(name='Garri', price=Decimal('3000'), quantity=5)
+        self.client.force_authenticate(None)
+        res = self.client.post(ORDERS, {
+            'items': [{'product_id': product.id, 'quantity': 2}], 'location_id': area['id'],
+            'customer_name': 'Bola', 'customer_email': 'b@example.com', 'customer_phone': '08031112222',
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(Decimal(res.data['delivery_fee']), Decimal('2500'))
+        self.assertEqual(Decimal(res.data['total_amount']), Decimal('8500'))
