@@ -277,3 +277,38 @@ class DeliveryAreaTests(APITestCase):
         self.assertEqual(res.status_code, 201, res.data)
         self.assertEqual(Decimal(res.data['delivery_fee']), Decimal('2500'))
         self.assertEqual(Decimal(res.data['total_amount']), Decimal('8500'))
+
+    # --- regression: switched-off items must stay editable by admins -------
+
+    def test_area_switched_off_can_be_switched_back_on_and_edited(self):
+        oyo = State.objects.create(name='Oyo', code='OY')
+        area = self.client.post('/api/orders/locations/', {'state_id': oyo.id, 'name': 'Bodija', 'delivery_fee': '1500'}, format='json').data
+        url = f"/api/orders/locations/{area['id']}/"
+        self.assertEqual(self.client.patch(url, {'is_active': False}, format='json').status_code, 200)
+        # Editing the fee of a switched-off area, then switching it back on.
+        self.assertEqual(self.client.patch(url, {'delivery_fee': '1700'}, format='json').status_code, 200)
+        res = self.client.patch(url, {'is_active': True}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertTrue(res.data['is_active'])
+        self.assertEqual(res.data['delivery_fee'], '1700.00')
+
+    def test_state_with_no_areas_or_switched_off_can_be_edited_and_deleted(self):
+        empty = self.client.post('/api/orders/states/', {'name': 'Kano'}, format='json').data
+        url = f"/api/orders/states/{empty['id']}/"
+        self.assertEqual(self.client.patch(url, {'is_active': False}, format='json').status_code, 200)
+        self.assertEqual(self.client.patch(url, {'is_active': True}, format='json').status_code, 200)
+        self.assertEqual(self.client.delete(url).status_code, 204)
+
+    def test_switched_off_area_or_state_hidden_from_shoppers_and_refused_at_checkout(self):
+        oyo = State.objects.create(name='Oyo', code='OY')
+        area = Location.objects.create(state=oyo, name='Bodija', delivery_fee=Decimal('1500'))
+        product = Product.objects.create(name='Garri', price=Decimal('3000'), quantity=5)
+        order = {
+            'items': [{'product_id': product.id, 'quantity': 1}], 'location_id': area.id,
+            'customer_name': 'Bola', 'customer_email': 'b@example.com', 'customer_phone': '08031112222',
+        }
+        self.client.patch(f'/api/orders/states/{oyo.id}/', {'is_active': False}, format='json')
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get('/api/orders/states/').data, [])
+        self.assertEqual(self.client.get(f'/api/orders/locations/{area.id}/').status_code, 404)
+        self.assertEqual(self.client.post(ORDERS, order, format='json').status_code, 400)

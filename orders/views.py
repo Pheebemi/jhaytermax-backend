@@ -231,6 +231,19 @@ class OrderViewSet(viewsets.ModelViewSet):
         })
 
 
+def admin_sees_everything(view):
+    """Should this request see switched-off / empty states and areas?
+
+    Admins always can when working on one item (view, edit, switch on/off,
+    delete), otherwise an area switched off could never be switched back on.
+    For lists they opt in with ?all=1, so an admin browsing checkout sees what
+    shoppers see.
+    """
+    if not is_site_admin(view.request.user):
+        return False
+    return view.action != 'list' or bool(view.request.query_params.get('all'))
+
+
 class StateViewSet(viewsets.ModelViewSet):
     serializer_class = StateSerializer
     permission_classes = [IsAdminOrReadOnly]
@@ -243,8 +256,7 @@ class StateViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = State.objects.all()
-        # Admins managing delivery areas see every state, including empty/off ones.
-        if is_site_admin(self.request.user) and self.request.query_params.get('all'):
+        if admin_sees_everything(self):
             return qs
         # Shoppers only see states they can actually choose an area in.
         return qs.filter(is_active=True, locations__is_active=True).distinct()
@@ -282,7 +294,7 @@ class LocationViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = Location.objects.select_related('state')
-        if not (is_site_admin(self.request.user) and self.request.query_params.get('all')):
+        if not admin_sees_everything(self):
             qs = qs.filter(is_active=True, state__is_active=True)
         state_id = self.request.query_params.get('state_id')
         if state_id:

@@ -241,7 +241,7 @@ class OrderCreateSerializer(serializers.ModelSerializer):
         delivery_fee = 0
         if location_id:
             try:
-                delivery_location = Location.objects.get(id=location_id, is_active=True)
+                delivery_location = Location.objects.get(id=location_id, is_active=True, state__is_active=True)
                 delivery_fee = delivery_location.delivery_fee
             except Location.DoesNotExist:
                 raise serializers.ValidationError({'location_id': 'Please choose a valid delivery area.'})
