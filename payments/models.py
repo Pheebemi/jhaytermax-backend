@@ -19,7 +19,10 @@ class Payment(models.Model):
     ]
 
     order = models.ForeignKey('orders.Order', on_delete=models.CASCADE, related_name='payments')
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='payments')
+    # Null when a guest pays.
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, related_name='payments', null=True, blank=True
+    )
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     currency = models.CharField(max_length=3, default='NGN')
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')

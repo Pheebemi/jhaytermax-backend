@@ -1,6 +1,11 @@
 from django.db import models
 from django.conf import settings
+import secrets
 import uuid
+
+
+def generate_access_token():
+    return secrets.token_urlsafe(24)
 
 
 class State(models.Model):
@@ -44,7 +49,18 @@ class Order(models.Model):
     ]
 
     order_id = models.CharField(max_length=20, unique=True, db_index=True)
-    buyer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='orders')
+    # Null for guest checkouts. Orders are kept if an account is later deleted.
+    buyer = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, related_name='orders', null=True, blank=True
+    )
+    # Contact details captured at checkout, for guests and signed-in buyers alike.
+    customer_name = models.CharField(max_length=255, blank=True)
+    customer_email = models.EmailField(blank=True, db_index=True)
+    customer_phone = models.CharField(max_length=20, blank=True, db_index=True)
+    # Secret handed to whoever placed the order; lets a guest pay for and track it.
+    access_token = models.CharField(max_length=64, default=generate_access_token, editable=False)
+    # True while this order's items are subtracted from product stock.
+    stock_reserved = models.BooleanField(default=False)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
     total_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     shipping_address = models.TextField(blank=True, help_text='Full address (kept for backward compatibility)')
@@ -62,8 +78,17 @@ class Order(models.Model):
             self.order_id = f"ORD-{uuid.uuid4().hex[:8].upper()}"
         super().save(*args, **kwargs)
 
+    @property
+    def is_guest(self):
+        return self.buyer_id is None
+
+    @property
+    def is_paid(self):
+        return self.payments.filter(status='successful').exists()
+
     def __str__(self):
-        return f"{self.order_id} - {self.buyer.username}"
+        who = self.buyer.username if self.buyer else (self.customer_name or self.customer_email or 'guest')
+        return f"{self.order_id} - {who}"
 
 
 class OrderItem(models.Model):

@@ -33,15 +33,18 @@ class OrderItemInline(admin.TabularInline):
 
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
-    list_display = ['order_id', 'buyer', 'status', 'total_amount', 'delivery_fee', 'delivery_location', 'created_at']
+    list_display = ['order_id', 'customer_name', 'customer_phone', 'buyer', 'status', 'total_amount', 'delivery_location', 'created_at']
     list_filter = ['status', 'created_at', 'delivery_location__state']
-    search_fields = ['order_id', 'buyer__username', 'buyer__email']
-    readonly_fields = ['order_id', 'created_at', 'updated_at']
+    search_fields = ['order_id', 'customer_name', 'customer_email', 'customer_phone', 'buyer__username', 'buyer__email']
+    readonly_fields = ['order_id', 'stock_reserved', 'created_at', 'updated_at']
     inlines = [OrderItemInline]
-    
+
     fieldsets = (
         ('Order Information', {
-            'fields': ('order_id', 'buyer', 'status', 'total_amount')
+            'fields': ('order_id', 'buyer', 'status', 'total_amount', 'stock_reserved')
+        }),
+        ('Customer', {
+            'fields': ('customer_name', 'customer_email', 'customer_phone')
         }),
         ('Delivery Information', {
             'fields': ('delivery_location', 'delivery_fee', 'shipping_address')
