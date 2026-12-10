@@ -129,13 +129,14 @@ class OrderSerializer(serializers.ModelSerializer):
     delivery_location_state = serializers.CharField(source='delivery_location.state.name', read_only=True, default=None)
     is_guest = serializers.BooleanField(read_only=True)
     payment_status = serializers.SerializerMethodField()
+    payment = serializers.SerializerMethodField()
 
     class Meta:
         model = Order
         fields = [
             'id', 'order_id', 'buyer', 'buyer_username', 'buyer_email', 'is_guest',
             'customer_name', 'customer_email', 'customer_phone',
-            'status', 'payment_status', 'total_amount', 'shipping_address', 'delivery_location',
+            'status', 'payment_status', 'payment', 'total_amount', 'shipping_address', 'delivery_location',
             'delivery_location_name', 'delivery_location_state', 'delivery_fee',
             'notes', 'items', 'created_at', 'updated_at'
         ]
@@ -143,6 +144,20 @@ class OrderSerializer(serializers.ModelSerializer):
 
     def get_payment_status(self, order):
         return _payment_status(order)
+
+    def get_payment(self, order):
+        """The successful payment, if any: what the customer paid and the fee on top."""
+        paid = next((p for p in order.payments.all() if p.status == 'successful'), None)
+        if not paid:
+            return None
+        return {
+            'provider': paid.provider,
+            'amount': str(paid.amount),
+            'fee': str(paid.fee),
+            'reference': paid.tx_ref,
+            'method': paid.payment_method,
+            'paid_at': paid.paid_at,
+        }
 
 
 class OrderTrackingSerializer(serializers.ModelSerializer):

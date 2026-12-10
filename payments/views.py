@@ -1,5 +1,6 @@
 import hmac
 import json
+from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.views.decorators.csrf import csrf_exempt
@@ -9,6 +10,7 @@ from rest_framework.response import Response
 
 from accounts.permissions import is_site_admin
 
+from . import paystack
 from .models import Payment
 from .serializers import PaymentInitiateSerializer, PaymentResultSerializer, PaymentSerializer
 from .utils import initiate_flutterwave_payment, mark_order_paid, verify_flutterwave_payment
@@ -20,10 +22,24 @@ class PaymentViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_permissions(self):
         # Guests pay too, so starting and checking a payment needs no account.
-        # Both are guarded by secrets: the order's access token, or the tx_ref.
-        if self.action in ('initiate', 'verify'):
+        # Both are guarded by secrets: the order's access token, or the reference.
+        if self.action in ('initiate', 'verify', 'fee_quote'):
             return [permissions.AllowAny()]
         return [permissions.IsAuthenticated()]
+
+    @action(detail=False, methods=['get'])
+    def fee_quote(self, request):
+        """The payment fee a customer would pay on `amount` (shown at checkout)."""
+        try:
+            amount = Decimal(request.query_params.get('amount', ''))
+        except (InvalidOperation, TypeError):
+            return Response({'error': 'amount is required'}, status=status.HTTP_400_BAD_REQUEST)
+        if amount < 0 or amount > Decimal('100000000'):
+            return Response({'error': 'amount is out of range'}, status=status.HTTP_400_BAD_REQUEST)
+        if settings.PAYMENT_PROVIDER != 'paystack':
+            return Response({'provider': settings.PAYMENT_PROVIDER, 'passes_fee_to_customer': False,
+                             'amount': float(amount), 'fee': 0.0, 'total': float(amount)})
+        return Response(paystack.fee_quote(amount))
 
     def get_queryset(self):
         user = self.request.user
@@ -39,29 +55,45 @@ class PaymentViewSet(viewsets.ReadOnlyModelViewSet):
         data = serializer.validated_data
 
         try:
-            payment, payment_link = initiate_flutterwave_payment(
-                order=data['order'],
-                customer_email=data['customer_email'],
-                customer_name=data['customer_name'],
-                customer_phone=data.get('customer_phone') or None,
-                payment_method=data.get('payment_method') or None,
-            )
+            if settings.PAYMENT_PROVIDER == 'paystack':
+                payment, payment_link = paystack.initiate_paystack_payment(
+                    order=data['order'],
+                    customer_email=data['customer_email'],
+                    customer_name=data['customer_name'],
+                    customer_phone=data.get('customer_phone') or None,
+                )
+            else:
+                payment, payment_link = initiate_flutterwave_payment(
+                    order=data['order'],
+                    customer_email=data['customer_email'],
+                    customer_name=data['customer_name'],
+                    customer_phone=data.get('customer_phone') or None,
+                    payment_method=data.get('payment_method') or None,
+                )
             return Response({
                 'payment_id': payment.id,
                 'payment_link': payment_link,
                 'tx_ref': payment.tx_ref,
+                'provider': payment.provider,
+                'amount': str(payment.amount),
+                'fee': str(payment.fee),
             }, status=status.HTTP_201_CREATED)
         except Exception as e:
             return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
     @action(detail=False, methods=['post'])
     def verify(self, request):
-        tx_ref = request.data.get('tx_ref')
+        # Paystack returns ?reference=...; Flutterwave returns ?tx_ref=...
+        tx_ref = request.data.get('tx_ref') or request.data.get('reference')
         if not tx_ref:
             return Response({'error': 'tx_ref is required'}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            payment = verify_flutterwave_payment(tx_ref)
+            known = Payment.objects.filter(tx_ref=tx_ref).values_list('provider', flat=True).first()
+            if known == 'paystack':
+                payment = paystack.verify_paystack_payment(tx_ref)
+            else:
+                payment = verify_flutterwave_payment(tx_ref)
             return Response(PaymentResultSerializer(payment).data)
         except Exception as e:
             error_msg = str(e)
@@ -122,3 +154,31 @@ def flutterwave_webhook(request):
         return Response({'status': 'success'}, status=status.HTTP_200_OK)
     except Exception as e:
         return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([])
+def paystack_webhook(request):
+    """Paystack calls this when a charge succeeds.
+
+    The signature proves the call came from Paystack. Even so, we re-check the
+    transaction with Paystack's API (amount and currency included) rather than
+    trusting the body.
+    """
+    if not paystack.valid_webhook_signature(request.body, request.headers.get('x-paystack-signature', '')):
+        return Response({'error': 'Invalid signature'}, status=status.HTTP_401_UNAUTHORIZED)
+    try:
+        payload = json.loads(request.body)
+    except ValueError:
+        return Response({'error': 'Bad payload'}, status=status.HTTP_400_BAD_REQUEST)
+
+    if payload.get('event') == 'charge.success':
+        reference = (payload.get('data') or {}).get('reference')
+        if reference and Payment.objects.filter(tx_ref=reference, provider='paystack').exists():
+            try:
+                paystack.verify_paystack_payment(reference)
+            except paystack.PaymentError:
+                pass  # Paystack retries webhooks; the callback check also confirms.
+    # Always 200 so Paystack doesn't keep retrying events we don't handle.
+    return Response({'status': 'ok'})

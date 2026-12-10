@@ -6,6 +6,21 @@ DEBUG=False
 # Database Configuration (SQLite for PythonAnywhere)
 # DATABASE_URL=sqlite:///db.sqlite3
 
+# Payments: "paystack" (default) or "flutterwave"
+PAYMENT_PROVIDER=paystack
+
+# Paystack Configuration (dashboard.paystack.com > Settings > API Keys & Webhooks)
+PAYSTACK_SECRET_KEY=sk_test_xxxxxxxxxxxxxxxxxxxx
+PAYSTACK_PUBLIC_KEY=pk_test_xxxxxxxxxxxxxxxxxxxx
+PAYSTACK_CALLBACK_URL=http://localhost:3000/payment/callback
+# Customers pay the Paystack fee on top of the order total
+PAYSTACK_PASS_FEES_TO_CUSTOMER=True
+# Paystack local fee: 1.5% + NGN 100 (100 waived under NGN 2,500), capped at NGN 2,000
+PAYSTACK_FEE_PERCENT=1.5
+PAYSTACK_FEE_FLAT=100
+PAYSTACK_FEE_FLAT_WAIVED_UNDER=2500
+PAYSTACK_FEE_CAP=2000
+
 # Flutterwave Configuration
 FLUTTERWAVE_PUBLIC_KEY=FLWPUBK-xxxxxxxxxxxxx
 FLUTTERWAVE_SECRET_KEY=FLWSECK-xxxxxxxxxxxxx

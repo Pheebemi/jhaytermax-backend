@@ -14,8 +14,8 @@ class PaymentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Payment
         fields = [
-            'id', 'order', 'order_id', 'user', 'user_username',
-            'amount', 'currency', 'status', 'payment_method',
+            'id', 'provider', 'order', 'order_id', 'user', 'user_username',
+            'amount', 'fee', 'currency', 'status', 'payment_method',
             'tx_ref', 'flw_ref', 'transaction_id',
             'customer_email', 'customer_name', 'customer_phone',
             'metadata', 'failure_reason', 'created_at', 'updated_at', 'paid_at'
@@ -30,7 +30,7 @@ class PaymentResultSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Payment
-        fields = ['id', 'order', 'order_id', 'amount', 'currency', 'status', 'failure_reason', 'paid_at']
+        fields = ['id', 'provider', 'order', 'order_id', 'amount', 'fee', 'currency', 'status', 'failure_reason', 'paid_at']
         read_only_fields = fields
 
 

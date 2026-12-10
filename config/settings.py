@@ -154,6 +154,22 @@ CORS_ALLOWED_ORIGINS = [
 CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOW_ALL_ORIGINS = DEBUG  # Only allow all origins in development
 
+# Payments
+# Which gateway new payments use: "paystack" (default) or "flutterwave".
+PAYMENT_PROVIDER = os.getenv('PAYMENT_PROVIDER', 'paystack').lower()
+
+# Paystack settings (https://dashboard.paystack.com/#/settings/developers)
+PAYSTACK_SECRET_KEY = os.getenv('PAYSTACK_SECRET_KEY', '')
+PAYSTACK_PUBLIC_KEY = os.getenv('PAYSTACK_PUBLIC_KEY', '')
+PAYSTACK_CALLBACK_URL = os.getenv('PAYSTACK_CALLBACK_URL', 'http://localhost:3000/payment/callback')
+# Customers pay Paystack's fee on top of the order, so the store receives the full total.
+PAYSTACK_PASS_FEES_TO_CUSTOMER = os.getenv('PAYSTACK_PASS_FEES_TO_CUSTOMER', 'True').lower() == 'true'
+# Paystack's Nigerian local-card pricing. Update here if Paystack changes it.
+PAYSTACK_FEE_PERCENT = os.getenv('PAYSTACK_FEE_PERCENT', '1.5')
+PAYSTACK_FEE_FLAT = os.getenv('PAYSTACK_FEE_FLAT', '100')
+PAYSTACK_FEE_FLAT_WAIVED_UNDER = os.getenv('PAYSTACK_FEE_FLAT_WAIVED_UNDER', '2500')
+PAYSTACK_FEE_CAP = os.getenv('PAYSTACK_FEE_CAP', '2000')
+
 # Flutterwave settings
 FLUTTERWAVE_PUBLIC_KEY = os.getenv('FLUTTERWAVE_PUBLIC_KEY', 'FLWPUBK_TEST-xxxxxxxxxxxxx')
 FLUTTERWAVE_SECRET_KEY = os.getenv('FLUTTERWAVE_SECRET_KEY', 'FLWSECK_TEST-xxxxxxxxxxxxx')

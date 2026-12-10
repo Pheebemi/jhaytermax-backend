@@ -2,6 +2,7 @@ from decimal import Decimal
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.test import override_settings
 from rest_framework.test import APITestCase
 
 from orders.models import Location, Order, State
@@ -162,7 +163,10 @@ class OrderFlowTests(APITestCase):
         self.assertEqual(self.client.post('/api/orders/locations/', payload, format='json').status_code, 201)
 
 
+@override_settings(PAYMENT_PROVIDER='flutterwave')
 class GuestPaymentTests(APITestCase):
+    """Legacy Flutterwave path (kept so payments started with it can still complete)."""
+
     def setUp(self):
         product = Product.objects.create(name='Garri', price=Decimal('3000'), quantity=10)
         res = self.client.post(ORDERS, {
