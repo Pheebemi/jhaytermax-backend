@@ -17,6 +17,9 @@ class Conversation(models.Model):
     # When each side last looked at the chat; messages after this are "unread" for them.
     customer_read_at = models.DateTimeField(null=True, blank=True)
     staff_read_at = models.DateTimeField(null=True, blank=True)
+    # Last time each side was typing; shown as a "typing…" bubble to the other side for a few seconds.
+    customer_typing_at = models.DateTimeField(null=True, blank=True)
+    staff_typing_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

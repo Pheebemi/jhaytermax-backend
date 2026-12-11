@@ -122,3 +122,71 @@ class ProductImageTests(APITestCase):
         self.client.force_authenticate(User.objects.create_user("ada", "ada@example.com", "pass12345"))
         res = self.upload(make_upload("x.jpg", "JPEG", size=(800, 800)))
         self.assertEqual(res.status_code, 403)
+
+
+@override_settings(MEDIA_ROOT=TEMP_MEDIA)
+class GalleryAndSubcategoryTests(APITestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user("boss", "boss@example.com", "pass12345", role="admin")
+        self.client.force_authenticate(self.admin)
+
+    def make_product(self):
+        res = self.client.post("/api/products/", {
+            "name": "Ofada rice", "price": "9000", "quantity": "5", "image": make_upload("a.png", "PNG", size=(800, 600)),
+        }, format="multipart")
+        self.assertEqual(res.status_code, 201, res.data)
+        return res.data["id"]
+
+    def test_extra_photos_slideshow_order_cover_swap_and_cleanup(self):
+        pid = self.make_product()
+        for color in ((10, 200, 10), (10, 10, 200)):
+            res = self.client.post(f"/api/products/{pid}/images/", {"image": make_upload("b.png", "PNG", size=(800, 600), color=color)}, format="multipart")
+            self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(len(res.data["images"]), 2)
+        main_before = res.data["image"]
+        first_extra = res.data["images"][0]
+
+        res = self.client.post(f"/api/products/{pid}/images/{first_extra['id']}/cover/")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data["image"], first_extra["image"])  # extra became the main photo
+        self.assertIn(main_before, [p["image"] for p in res.data["images"]])  # old main kept as an extra
+
+        res = self.client.delete(f"/api/products/{pid}/images/{res.data['images'][-1]['id']}/")
+        self.assertEqual(len(res.data["images"]), 1)
+
+        files = [Product.objects.get(pk=pid).image.path] + [p.image.path for p in Product.objects.get(pk=pid).gallery.all()]
+        self.client.delete(f"/api/products/{pid}/")
+        self.assertFalse(any(__import__("os").path.exists(f) for f in files))  # all photos removed with the product
+
+    def test_shoppers_cannot_add_photos_and_bad_files_are_refused(self):
+        pid = self.make_product()
+        res = self.client.post(f"/api/products/{pid}/images/", {"image": SimpleUploadedFile("x.txt", b"hello")}, format="multipart")
+        self.assertEqual(res.status_code, 400)
+        self.client.force_authenticate(User.objects.create_user("ada", "ada@example.com", "pass12345"))
+        res = self.client.post(f"/api/products/{pid}/images/", {"image": make_upload("b.png", "PNG", size=(800, 600))}, format="multipart")
+        self.assertEqual(res.status_code, 403)
+        self.assertEqual(self.client.get(f"/api/products/{pid}/").data["images"], [])
+
+    def test_subcategories(self):
+        rice = self.client.post("/api/products/categories/", {"name": "Rice"}, format="json").data
+        ofada = self.client.post("/api/products/categories/", {"name": "Ofada", "parent_id": rice["id"]}, format="json")
+        self.assertEqual(ofada.status_code, 201, ofada.data)
+        self.assertEqual(ofada.data["slug"], "rice-ofada")
+        beans = self.client.post("/api/products/categories/", {"name": "Beans"}, format="json").data
+        # Same sub-category name is fine under a different main category, not twice in the same one.
+        self.assertEqual(self.client.post("/api/products/categories/", {"name": "Ofada", "parent_id": beans["id"]}, format="json").status_code, 201)
+        self.assertEqual(self.client.post("/api/products/categories/", {"name": "ofada", "parent_id": rice["id"]}, format="json").status_code, 400)
+        self.assertEqual(self.client.post("/api/products/categories/", {"name": "rice"}, format="json").status_code, 400)
+        # Only one level deep, and a category with sub-categories stays a main category.
+        res = self.client.post("/api/products/categories/", {"name": "Deep", "parent_id": ofada.data["id"]}, format="json")
+        self.assertEqual(res.status_code, 400)
+        res = self.client.patch(f"/api/products/categories/{rice['id']}/", {"parent_id": beans["id"]}, format="json")
+        self.assertEqual(res.status_code, 400)
+
+        product = Product.objects.create(name="Ofada 5kg", price=5000, quantity=3, category_id=ofada.data["id"])
+        data = self.client.get(f"/api/products/{product.id}/").data
+        self.assertEqual(data["category"]["name"], "Ofada")
+        self.assertEqual(data["category"]["parent"]["slug"], "rice")
+        listing = {c["name"] + str(c["parent_id"]): c for c in self.client.get("/api/products/categories/").data}
+        self.assertEqual(listing["RiceNone"]["product_count"], 1)  # counts its sub-categories' products
+        self.assertEqual([c["name"] for c in listing["RiceNone"]["children"]], ["Ofada"])

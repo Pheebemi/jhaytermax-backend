@@ -1,19 +1,82 @@
 from rest_framework import serializers
 
 from .images import ImageProblem, process_product_image
-from .models import Category, Product
+from .models import Category, Product, ProductImage
 
 
-class CategorySerializer(serializers.ModelSerializer):
+class SubCategorySerializer(serializers.ModelSerializer):
     product_count = serializers.SerializerMethodField()
 
     class Meta:
         model = Category
         fields = ["id", "name", "slug", "product_count"]
-        read_only_fields = ["slug"]
 
     def get_product_count(self, obj):
         return obj.products.count()
+
+
+class CategorySerializer(serializers.ModelSerializer):
+    """Main categories list their sub-categories; product_count includes those too."""
+
+    parent_id = serializers.PrimaryKeyRelatedField(
+        queryset=Category.objects.all(), source="parent", required=False, allow_null=True
+    )
+    parent_name = serializers.SerializerMethodField()
+    children = SubCategorySerializer(many=True, read_only=True)
+    product_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Category
+        fields = ["id", "name", "slug", "parent_id", "parent_name", "children", "product_count"]
+        read_only_fields = ["slug"]
+
+    def get_parent_name(self, obj):
+        return obj.parent.name if obj.parent_id else None
+
+    def get_product_count(self, obj):
+        own = obj.products.count()
+        return own + sum(c.products.count() for c in obj.children.all()) if not obj.parent_id else own
+
+    def validate(self, attrs):
+        instance = self.instance
+        parent = attrs.get("parent", instance.parent if instance else None)
+        name = (attrs.get("name") or (instance.name if instance else "")).strip()
+        if "name" in attrs:
+            attrs["name"] = name
+        if parent is not None:
+            if instance and parent.pk == instance.pk:
+                raise serializers.ValidationError({"parent_id": "A category can't be inside itself."})
+            if parent.parent_id:
+                raise serializers.ValidationError({"parent_id": "Sub-categories go one level deep: pick a main category."})
+            if instance and instance.children.exists():
+                raise serializers.ValidationError({"parent_id": f"{instance.name} has its own sub-categories, so it must stay a main category."})
+        clash = Category.objects.filter(parent=parent, name__iexact=name)
+        if instance:
+            clash = clash.exclude(pk=instance.pk)
+        if name and clash.exists():
+            where = f" in {parent.name}" if parent else ""
+            raise serializers.ValidationError({"name": f"There's already a category called {name}{where}."})
+        return attrs
+
+
+class ProductCategorySerializer(serializers.ModelSerializer):
+    """The product's category, with its main category when it's a sub-category."""
+
+    parent = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Category
+        fields = ["id", "name", "slug", "parent"]
+
+    def get_parent(self, obj):
+        p = obj.parent
+        return {"id": p.id, "name": p.name, "slug": p.slug} if p else None
+
+
+class ProductImageSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ProductImage
+        fields = ["id", "image", "position"]
 
 
 class _ProductValidation:
@@ -24,7 +87,9 @@ class _ProductValidation:
 
 
 class ProductSerializer(_ProductValidation, serializers.ModelSerializer):
-    category = CategorySerializer(read_only=True)
+    category = ProductCategorySerializer(read_only=True)
+    # Extra slideshow photos after the main `image`.
+    images = ProductImageSerializer(source="gallery", many=True, read_only=True)
     category_id = serializers.PrimaryKeyRelatedField(
         queryset=Category.objects.all(), source="category", write_only=True, required=False, allow_null=True
     )
@@ -60,6 +125,7 @@ class ProductSerializer(_ProductValidation, serializers.ModelSerializer):
             "category_id",
             "quantity",
             "image",
+            "images",
             "created_at",
             "updated_at",
         ]

@@ -124,3 +124,21 @@ class LiveChatTests(APITestCase):
         self.assertEqual(res.status_code, 400)
         self.assertIn("image", res.data)
         self.assertFalse(Message.objects.exists())
+
+    def test_typing_bubble_shows_for_the_other_side_briefly(self):
+        chat_id = self.start()
+        url = f"{CHATS}{chat_id}/messages/"
+        self.client.force_authenticate(self.agent)
+        self.assertFalse(self.client.get(url).data["typing"])
+        self.client.force_authenticate(self.ada)
+        self.assertEqual(self.client.post(f"{CHATS}{chat_id}/typing/").status_code, 204)
+        self.assertFalse(self.client.get(url).data["typing"])  # not shown to yourself
+        self.client.force_authenticate(self.agent)
+        self.assertTrue(self.client.get(url).data["typing"])
+        Conversation.objects.filter(pk=chat_id).update(customer_typing_at=timezone.now() - timedelta(seconds=30))
+        self.assertFalse(self.client.get(url).data["typing"])  # stale ping
+        self.client.force_authenticate(self.ada)
+        self.client.post(f"{CHATS}{chat_id}/typing/")
+        self.client.post(url, {"body": "done typing"}, format="multipart")
+        self.client.force_authenticate(self.agent)
+        self.assertFalse(self.client.get(url).data["typing"])  # sending clears it

@@ -24,6 +24,7 @@ from .models import Conversation, Message
 from .serializers import ConversationSerializer, MessageSerializer
 
 MAX_BODY = 2000
+TYPING_SECONDS = 6  # how long a "typing" ping keeps the bubble showing
 HISTORY = 300  # newest messages returned when opening a chat
 
 
@@ -102,11 +103,13 @@ class ConversationViewSet(viewsets.ModelViewSet):
             conversation.last_message_preview = (body or "📷 Photo")[:140]
             if staff:
                 conversation.staff_read_at = now
+                conversation.staff_typing_at = None  # message sent: stop the typing bubble
             else:
                 conversation.customer_read_at = now
+                conversation.customer_typing_at = None
                 conversation.status = "open"  # a customer writing again reopens the chat
             conversation.save(update_fields=["last_message_at", "last_message_preview", "staff_read_at",
-                                             "customer_read_at", "status"])
+                                             "customer_read_at", "status", "staff_typing_at", "customer_typing_at"])
             if staff:
                 notifications.staff_replied(conversation, message)
             else:
@@ -151,12 +154,24 @@ class ConversationViewSet(viewsets.ModelViewSet):
             items = list(qs.order_by("-created_at", "-id")[:HISTORY])[::-1]
 
         # Looking at the chat marks it read for this side.
-        field = "staff_read_at" if self.staff_view() and conversation.customer_id != request.user.id else "customer_read_at"
+        as_staff = self.staff_view() and conversation.customer_id != request.user.id
+        field = "staff_read_at" if as_staff else "customer_read_at"
         Conversation.objects.filter(pk=conversation.pk).update(**{field: timezone.now()})
+        other_typing_at = conversation.customer_typing_at if as_staff else conversation.staff_typing_at
         return Response({
             "status": conversation.status,
             "messages": MessageSerializer(items, many=True).data,
+            "typing": bool(other_typing_at and (timezone.now() - other_typing_at).total_seconds() < TYPING_SECONDS),
         })
+
+    @action(detail=True, methods=["post"])
+    def typing(self, request, pk=None):
+        """'I'm typing' ping (sent every few seconds while typing). Shows a bubble to the other side."""
+        conversation = self.get_object()
+        as_staff = self.staff_view() and conversation.customer_id != request.user.id
+        field = "staff_typing_at" if as_staff else "customer_typing_at"
+        Conversation.objects.filter(pk=conversation.pk).update(**{field: timezone.now()})
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=["post"])
     def close(self, request, pk=None):
