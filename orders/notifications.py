@@ -85,13 +85,15 @@ def _summary(order):
         label = f"Pickup in {loc.name}, {loc.state.name}"
         fee = "Free" if not order.delivery_fee else naira(order.delivery_fee)
     else:
-        label, fee = "Pickup", "To be arranged"
+        label, fee = "Pickup point and fee", "Agreed by phone"
     return {
         "ref": order.order_id,
         "items": items,
         "delivery_label": label,
         "delivery_fee": fee,
-        "address": f"Collect at: {order.shipping_address}" if order.shipping_address else "",
+        "address": (
+            f"Collect at: {order.shipping_address}" if order.delivery_location_id else f"Customer's town: {order.shipping_address}"
+        ) if order.shipping_address else "",
         "total": naira(order.total_amount),
     }
 
