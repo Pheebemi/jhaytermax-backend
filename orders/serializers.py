@@ -3,6 +3,8 @@ import re
 from django.db import transaction
 from rest_framework import serializers
 
+from accounts.permissions import is_site_admin
+
 from .models import Order, OrderItem, State, Location
 from .stock import reserve_stock
 
@@ -310,6 +312,8 @@ class OrderCreateSerializer(serializers.ModelSerializer):
             errors['customer_phone'] = 'Please add a phone number so we can call you when your order arrives.'
         if not signed_in:
             errors['non_field_errors'] = ['Please sign in or create an account to place an order.']
+        elif not user.email_verified and not is_site_admin(user):
+            errors['non_field_errors'] = ['Please confirm your email address with the code we sent you before ordering.']
         if not email:
             errors['customer_email'] = 'Please add an email for your receipt and payment.'
         if not attrs.get('location_id') and Location.objects.filter(is_active=True, state__is_active=True).exists():

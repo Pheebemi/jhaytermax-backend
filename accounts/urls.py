@@ -2,7 +2,14 @@ from django.urls import path
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
-from .views import MeView, PasswordResetConfirmView, PasswordResetRequestView, RegisterView
+from .views import (
+    MeView,
+    PasswordResetConfirmView,
+    PasswordResetRequestView,
+    RegisterView,
+    VerifyEmailConfirmView,
+    VerifyEmailSendView,
+)
 
 
 class LoginThrottle(AnonRateThrottle):
@@ -23,4 +30,6 @@ urlpatterns = [
   path("me/", MeView.as_view(), name="me"),
   path("password-reset/", PasswordResetRequestView.as_view(), name="password-reset"),
   path("password-reset/confirm/", PasswordResetConfirmView.as_view(), name="password-reset-confirm"),
+  path("verify-email/send/", VerifyEmailSendView.as_view(), name="verify-email-send"),
+  path("verify-email/confirm/", VerifyEmailConfirmView.as_view(), name="verify-email-confirm"),
 ]

@@ -13,6 +13,8 @@ class User(AbstractUser):
         default=Roles.BUYER,
         help_text="User role determines dashboard access",
     )
+    # Set once the customer types the 6-digit code we emailed them.
+    email_verified = models.BooleanField(default=False)
 
     # Override the groups and user_permissions fields to avoid reverse accessor clashes
     groups = models.ManyToManyField(
@@ -31,3 +33,17 @@ class User(AbstractUser):
         related_name="accounts_user_set",
         related_query_name="accounts_user",
     )
+
+
+class EmailCode(models.Model):
+    """A short-lived 6-digit code emailed to confirm an address. Only a hash is stored."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="email_codes")
+    email = models.EmailField()
+    code_hash = models.CharField(max_length=64)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ["-created_at"]

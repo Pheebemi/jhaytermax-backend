@@ -133,12 +133,14 @@ def _bank_panel(order):
 
 
 def _render(title, paragraphs, button=None, *, eyebrow=None, preheader=None, order=None, step=None,
-            panel=None, details=None, audience="customer", tone=None):
+            panel=None, details=None, audience="customer", tone=None, code=None, code_note=None):
     """Plain-text body plus the branded HTML version."""
     summary = _summary(order) if order is not None else None
     store = _store()
 
     text_parts = [title, *paragraphs]
+    if code:
+        text_parts.append(f"Your code: {code}" + (f"\n{code_note}" if code_note else ""))
     if panel:
         block = [panel["title"], *(f"{k}: {v}" for k, v in panel["rows"])]
         text_parts.append("\n".join(block + ([panel["note"]] if panel.get("note") else [])))
@@ -164,6 +166,9 @@ def _render(title, paragraphs, button=None, *, eyebrow=None, preheader=None, ord
         "details": details,
         "audience": audience,
         "tone": tone,
+        "code": code,
+        "code_digits": list(code) if code else None,
+        "code_note": code_note,
         "store": store,
         "year": timezone.localdate().year,
     })
@@ -383,4 +388,21 @@ def unpaid_order_cancelled(order, hours):
         eyebrow="Order cancelled",
         tone="alert",
         order=order,
+    )
+
+
+def verification_code(user, code, minutes):
+    name = (user.first_name or "").strip() or "there"
+    _send(
+        f"{code} is your Jhaytermax code",
+        [user.email],
+        f"Welcome to Jhaytermax, {name}!",
+        [
+            "Thanks for creating an account. Enter this code on the website to confirm your email address. "
+            "Once it's confirmed you can place orders and we'll keep you updated here.",
+        ],
+        eyebrow="Confirm your email",
+        preheader=f"Your code is {code}. It expires in {minutes} minutes.",
+        code=code,
+        code_note=f"This code expires in {minutes} minutes. If you didn't create a Jhaytermax account, you can ignore this email.",
     )

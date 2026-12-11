@@ -16,6 +16,9 @@ class RegisterView(APIView):
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
+        from .codes import send_code
+
+        send_code(user)
         return Response(UserSerializer(user).data, status=201)
 
 
@@ -102,3 +105,52 @@ class PasswordResetConfirmView(APIView):
         user.set_password(password)
         user.save(update_fields=["password"])
         return Response({"detail": "Your password has been changed. You can sign in now."})
+
+
+# --- Email verification ------------------------------------------------------------------
+
+from rest_framework.throttling import UserRateThrottle  # noqa: E402
+
+from .codes import RESEND_SECONDS, check_code, seconds_until_resend, send_code  # noqa: E402
+
+
+class VerifyEmailThrottle(UserRateThrottle):
+    scope = "verify_email"
+    rate = "20/hour"
+
+
+class VerifyEmailSendView(APIView):
+    """Email a fresh 6-digit code to the signed-in customer."""
+
+    permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [VerifyEmailThrottle]
+
+    def post(self, request):
+        user = request.user
+        if user.email_verified:
+            return Response({"detail": "Your email is already confirmed.", "email_verified": True})
+        if not user.email:
+            return Response({"detail": "Your account has no email address."}, status=status.HTTP_400_BAD_REQUEST)
+        wait = seconds_until_resend(user)
+        if wait:
+            return Response(
+                {"detail": f"Please wait {wait} seconds before asking for another code.", "retry_after": wait},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+        send_code(user)
+        return Response({"detail": f"We've sent a new code to {user.email}.", "retry_after": RESEND_SECONDS})
+
+
+class VerifyEmailConfirmView(APIView):
+    """Check the code the customer typed."""
+
+    permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [VerifyEmailThrottle]
+
+    def post(self, request):
+        if request.user.email_verified:
+            return Response(UserSerializer(request.user).data)
+        problem = check_code(request.user, request.data.get("code", ""))
+        if problem:
+            return Response({"code": [problem]}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(UserSerializer(request.user).data)

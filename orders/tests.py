@@ -23,7 +23,7 @@ class OrderFlowTests(APITestCase):
         lagos = State.objects.create(name='Lagos', code='LA')
         self.ikeja = Location.objects.create(state=lagos, name='Ikeja', delivery_fee=Decimal('1500'))
         self.admin = User.objects.create_user('boss', 'boss@example.com', 'pass12345', role='admin')
-        self.buyer = User.objects.create_user('ada', 'ada@example.com', 'pass12345', role='buyer')
+        self.buyer = User.objects.create_user('ada', 'ada@example.com', 'pass12345', role='buyer', email_verified=True)
 
     def guest_order(self, **overrides):
         payload = {
@@ -343,7 +343,7 @@ class DeliveryAreaTests(APITestCase):
 class BuyerAccessTokenTests(APITestCase):
     def test_owner_gets_token_others_do_not(self):
         product = Product.objects.create(name='Garri', price=Decimal('3000'), quantity=5)
-        buyer = User.objects.create_user('ada', 'ada@example.com', 'pass12345')
+        buyer = User.objects.create_user('ada', 'ada@example.com', 'pass12345', email_verified=True)
         admin = User.objects.create_user('boss', 'boss@example.com', 'pass12345', role='admin')
         self.client.force_authenticate(buyer)
         order = self.client.post(ORDERS, {
