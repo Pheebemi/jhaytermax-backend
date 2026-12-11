@@ -30,18 +30,21 @@ DATABASE_URL=
 # BACKUP_DIR=/home/cpaneluser/jhaytermax-backups
 
 # ---- Email (order emails, receipt alerts, password resets, error reports) --------
-# Namecheap Private Email: mail.privateemail.com, port 465 with SSL (or 587 with TLS)
-EMAIL_HOST=mail.privateemail.com
-EMAIL_PORT=465
-EMAIL_USE_SSL=true
-EMAIL_USE_TLS=false
-EMAIL_HOST_USER=orders@example.com
+# Sending account. Use the support mailbox once it exists, e.g. Namecheap Private Email:
+#   EMAIL_HOST=mail.privateemail.com  EMAIL_PORT=465  EMAIL_USE_SSL=true  EMAIL_USE_TLS=false
+# Until then Gmail works: turn on 2-Step Verification for jhaytermax@gmail.com, create an
+# App Password (Google Account > Security > App passwords) and use it below.
+EMAIL_HOST=smtp.gmail.com
+EMAIL_PORT=587
+EMAIL_USE_TLS=true
+EMAIL_USE_SSL=false
+EMAIL_HOST_USER=jhaytermax@gmail.com
 EMAIL_HOST_PASSWORD=
-DEFAULT_FROM_EMAIL=Jhaytermax <orders@example.com>
+DEFAULT_FROM_EMAIL=Jhaytermax <jhaytermax@gmail.com>
 # Who gets "new order" and "receipt to check" emails (comma-separated)
-STORE_NOTIFY_EMAILS=orders@example.com
+STORE_NOTIFY_EMAILS=jhaytermax@gmail.com
 # Who gets crash reports from the live site
-ERROR_ALERT_EMAILS=you@example.com
+ERROR_ALERT_EMAILS=jhaytermax@gmail.com
 
 # ---- Shop behaviour --------------------------------------------------------------
 # Unpaid orders older than this are cancelled by the cron job (stock returned)
