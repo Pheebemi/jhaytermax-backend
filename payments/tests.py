@@ -157,3 +157,167 @@ class PaystackFlowTests(APITestCase):
         res, _ = self.start_payment()
         self.assertEqual(res.status_code, 400)
         self.assertIn("isn't set up", res.data["error"])
+
+
+# --- Manual bank transfer -----------------------------------------------------
+
+import io as _io  # noqa: E402
+import shutil  # noqa: E402
+import tempfile  # noqa: E402
+
+from django.contrib.auth import get_user_model  # noqa: E402
+from django.core.files.uploadedfile import SimpleUploadedFile  # noqa: E402
+from PIL import Image  # noqa: E402
+
+from payments.models import BankAccount  # noqa: E402
+
+PROOF_MEDIA = tempfile.mkdtemp()
+
+
+def screenshot(name="receipt.png", size=(900, 1600)):
+    buf = _io.BytesIO()
+    Image.new("RGB", size, (240, 240, 240)).save(buf, format="PNG")
+    return SimpleUploadedFile(name, buf.getvalue(), content_type="image/png")
+
+
+@override_settings(MEDIA_ROOT=PROOF_MEDIA, PAYMENT_PROVIDER="paystack", PAYSTACK_SECRET_KEY="")
+class ManualTransferTests(APITestCase):
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        shutil.rmtree(PROOF_MEDIA, ignore_errors=True)
+
+    def setUp(self):
+        User = get_user_model()
+        self.admin = User.objects.create_user("boss", "boss@example.com", "pass12345", role="admin")
+        self.buyer = User.objects.create_user("ada", "ada@example.com", "pass12345")
+        self.product = Product.objects.create(name="Garri", price=Decimal("5000"), quantity=10)
+
+    def add_account(self):
+        self.client.force_authenticate(self.admin)
+        res = self.client.post("/api/payments/bank-accounts/", {
+            "bank_name": "GTBank", "account_name": "Jhaytermax Limited", "account_number": "0123 456 789",
+        }, format="json")
+        self.client.force_authenticate(None)
+        return res
+
+    def place_order(self, method="manual"):
+        res = self.client.post("/api/orders/orders/", {
+            "items": [{"product_id": self.product.id, "quantity": 2}], "payment_method": method,
+            "customer_name": "Bola", "customer_email": "bola@example.com", "customer_phone": "08031112222",
+        }, format="json")
+        return res
+
+    def upload(self, order, file=None, token=None, **extra):
+        data = {"order_id": order["id"], "access_token": order["access_token"] if token is None else token,
+                "proof": file or screenshot(), **extra}
+        return self.client.post("/api/payments/payments/manual/", data, format="multipart")
+
+    def review(self, payment_id, decision, note=""):
+        self.client.force_authenticate(self.admin)
+        res = self.client.post(f"/api/payments/payments/{payment_id}/review/", {"decision": decision, "note": note}, format="json")
+        self.client.force_authenticate(None)
+        return res
+
+    def track(self, order):
+        return self.client.get("/api/orders/orders/track/", {"order_id": order["order_id"], "token": order["access_token"]}).data
+
+    # -- setup & options --
+
+    def test_options_before_and_after_bank_account(self):
+        opts = self.client.get("/api/payments/payments/options/").data
+        self.assertFalse(opts["manual"]["enabled"])
+        self.assertFalse(opts["paystack"]["enabled"])  # no keys yet: "coming soon"
+        self.assertEqual(self.add_account().status_code, 201)
+        opts = self.client.get("/api/payments/payments/options/").data
+        self.assertTrue(opts["manual"]["enabled"])
+        self.assertEqual(opts["manual"]["accounts"][0]["account_number"], "0123456789")
+
+    def test_only_admins_manage_accounts_and_numbers_are_checked(self):
+        self.client.force_authenticate(self.buyer)
+        self.assertEqual(self.client.post("/api/payments/bank-accounts/", {"bank_name": "X", "account_name": "Y", "account_number": "0123456789"}, format="json").status_code, 403)
+        self.client.force_authenticate(self.admin)
+        bad = self.client.post("/api/payments/bank-accounts/", {"bank_name": "X", "account_name": "Y", "account_number": "12345"}, format="json")
+        self.assertEqual(bad.status_code, 400)
+
+    def test_card_payment_refused_while_paystack_is_pending(self):
+        self.add_account()
+        res = self.place_order("paystack")
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("coming soon", str(res.data).lower())
+
+    # -- the happy path --
+
+    def test_upload_review_approve_confirms_order(self):
+        self.add_account()
+        order = self.place_order().data
+        self.assertEqual(order["payment_method"], "manual")
+
+        res = self.upload(order, payer_name="Bola Adeyemi", note="Sent from Opay")
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(res.data["status"], "processing")
+        self.assertEqual(self.track(order)["payment_status"], "review")
+        self.assertEqual(self.track(order)["bank_transfer"]["status"], "review")
+
+        self.client.force_authenticate(self.admin)
+        detail = self.client.get(f"/api/orders/orders/{order['id']}/").data
+        self.assertTrue(detail["manual_payment"]["awaiting_review"])
+        self.assertTrue(detail["manual_payment"]["proof_url"].startswith("http"))
+        self.assertEqual(detail["manual_payment"]["payer_name"], "Bola Adeyemi")
+        self.assertEqual(len(self.client.get("/api/orders/orders/", {"payment": "review"}).data), 1)
+        self.assertEqual(self.client.get("/api/orders/orders/stats/").data["payments_to_review"], 1)
+        self.client.force_authenticate(None)
+
+        approved = self.review(detail["manual_payment"]["id"], "approve")
+        self.assertEqual(approved.status_code, 200, approved.data)
+        self.assertEqual(approved.data["status"], "confirmed")  # ready to pack
+        self.assertEqual(approved.data["payment_status"], "paid")
+        self.assertEqual(Order.objects.get(id=order["id"]).status, "confirmed")
+        # can't approve twice or upload more for a paid order
+        self.assertEqual(self.review(detail["manual_payment"]["id"], "approve").status_code, 400)
+        self.assertEqual(self.upload(order).status_code, 400)
+
+    def test_reject_with_reason_then_customer_uploads_again(self):
+        self.add_account()
+        order = self.place_order().data
+        payment_id = self.upload(order).data["id"]
+        self.assertEqual(self.review(payment_id, "reject").status_code, 400)  # reason required
+        self.assertEqual(self.review(payment_id, "reject", "Amount received was ₦5,000, not ₦10,000").status_code, 200)
+
+        info = self.track(order)
+        self.assertEqual(info["payment_status"], "failed")
+        self.assertEqual(info["bank_transfer"]["status"], "rejected")
+        self.assertIn("₦5,000", info["bank_transfer"]["rejection_reason"])
+
+        again = self.upload(order)
+        self.assertEqual(again.status_code, 201)
+        self.assertNotEqual(again.data["id"], payment_id)
+        self.assertEqual(self.track(order)["payment_status"], "review")
+
+    def test_reupload_while_waiting_replaces_the_proof(self):
+        self.add_account()
+        order = self.place_order().data
+        first = self.upload(order).data["id"]
+        second = self.upload(order, file=screenshot("better.png")).data["id"]
+        self.assertEqual(first, second)
+        self.assertEqual(Payment.objects.filter(provider="manual").count(), 1)
+
+    # -- protection --
+
+    def test_upload_needs_the_orders_token_and_a_real_image_or_pdf(self):
+        self.add_account()
+        order = self.place_order().data
+        self.assertEqual(self.upload(order, token="wrong").status_code, 400)
+        bad = self.upload(order, file=SimpleUploadedFile("x.exe", b"MZ\x90\x00 not an image", content_type="application/octet-stream"))
+        self.assertEqual(bad.status_code, 400)
+        pdf = self.upload(order, file=SimpleUploadedFile("receipt.pdf", b"%PDF-1.4\n% bank receipt\n", content_type="application/pdf"))
+        self.assertEqual(pdf.status_code, 201, pdf.data)
+
+    def test_buyers_cannot_review_payments(self):
+        self.add_account()
+        order = self.place_order().data
+        payment_id = self.upload(order).data["id"]
+        self.client.force_authenticate(self.buyer)
+        res = self.client.post(f"/api/payments/payments/{payment_id}/review/", {"decision": "approve"}, format="json")
+        self.assertEqual(res.status_code, 403)
+        self.assertEqual(Order.objects.get(id=order["id"]).status, "pending")

@@ -108,15 +108,35 @@ class OrderItemSerializer(serializers.ModelSerializer):
 
 
 def _payment_status(order):
-    """'paid', 'failed', 'pending' (attempt started) or 'unpaid' (no attempt yet)."""
-    statuses = {p.status for p in order.payments.all()}
+    """'paid', 'review' (bank transfer proof waiting for an admin), 'pending'
+    (online attempt started), 'failed', or 'unpaid' (no attempt yet)."""
+    payments = list(order.payments.all())
+    statuses = {p.status for p in payments}
     if 'successful' in statuses:
         return 'paid'
+    if any(p.provider == 'manual' and p.status == 'processing' for p in payments):
+        return 'review'
     if statuses & {'pending', 'processing'}:
         return 'pending'
     if statuses:
         return 'failed'
     return 'unpaid'
+
+
+def _latest_manual(order):
+    return next((p for p in order.payments.all() if p.provider == 'manual'), None)  # newest first
+
+
+def _manual_review_info(order):
+    """Where a bank transfer stands, for the customer (no proof file or admin details)."""
+    p = _latest_manual(order)
+    if not p:
+        return None
+    return {
+        'status': {'processing': 'review', 'successful': 'approved', 'failed': 'rejected'}.get(p.status, p.status),
+        'submitted_at': p.created_at,
+        'rejection_reason': p.failure_reason if p.status == 'failed' else '',
+    }
 
 
 class OrderSerializer(serializers.ModelSerializer):
@@ -130,13 +150,15 @@ class OrderSerializer(serializers.ModelSerializer):
     is_guest = serializers.BooleanField(read_only=True)
     payment_status = serializers.SerializerMethodField()
     payment = serializers.SerializerMethodField()
+    manual_payment = serializers.SerializerMethodField()
 
     class Meta:
         model = Order
         fields = [
             'id', 'order_id', 'buyer', 'buyer_username', 'buyer_email', 'is_guest',
             'customer_name', 'customer_email', 'customer_phone',
-            'status', 'payment_status', 'payment', 'total_amount', 'shipping_address', 'delivery_location',
+            'status', 'payment_method', 'payment_status', 'payment', 'manual_payment',
+            'total_amount', 'shipping_address', 'delivery_location',
             'delivery_location_name', 'delivery_location_state', 'delivery_fee',
             'notes', 'items', 'created_at', 'updated_at'
         ]
@@ -159,6 +181,31 @@ class OrderSerializer(serializers.ModelSerializer):
             'paid_at': paid.paid_at,
         }
 
+    def get_manual_payment(self, order):
+        """The latest bank-transfer proof, for the admin to check (and the buyer who sent it)."""
+        p = _latest_manual(order)
+        if not p:
+            return None
+        request = self.context.get('request')
+        url = p.proof.url if p.proof else None
+        if url and request:
+            url = request.build_absolute_uri(url)
+        return {
+            'id': p.id,
+            'status': p.status,
+            'awaiting_review': p.awaiting_review,
+            'amount': str(p.amount),
+            'proof_url': url,
+            'proof_is_pdf': bool(p.proof and p.proof.name.lower().endswith('.pdf')),
+            'payer_name': p.payer_name,
+            'customer_note': p.customer_note,
+            'submitted_at': p.created_at,
+            'reviewed_at': p.reviewed_at,
+            'reviewed_by': p.reviewed_by.username if p.reviewed_by else None,
+            'review_note': p.review_note,
+            'uploads': sum(1 for x in order.payments.all() if x.provider == 'manual'),
+        }
+
 
 class OrderTrackingSerializer(serializers.ModelSerializer):
     """What anyone holding the order number + contact (or access token) may see."""
@@ -167,11 +214,13 @@ class OrderTrackingSerializer(serializers.ModelSerializer):
     delivery_location_name = serializers.CharField(source='delivery_location.name', read_only=True, default=None)
     delivery_location_state = serializers.CharField(source='delivery_location.state.name', read_only=True, default=None)
     payment_status = serializers.SerializerMethodField()
+    bank_transfer = serializers.SerializerMethodField()
 
     class Meta:
         model = Order
         fields = [
-            'id', 'order_id', 'customer_name', 'status', 'payment_status', 'total_amount',
+            'id', 'order_id', 'customer_name', 'status', 'payment_method', 'payment_status', 'bank_transfer',
+            'total_amount',
             'delivery_fee', 'delivery_location_name', 'delivery_location_state',
             'items', 'created_at', 'updated_at',
         ]
@@ -179,6 +228,9 @@ class OrderTrackingSerializer(serializers.ModelSerializer):
 
     def get_payment_status(self, order):
         return _payment_status(order)
+
+    def get_bank_transfer(self, order):
+        return _manual_review_info(order)
 
 
 class OrderItemCreateSerializer(serializers.Serializer):
@@ -196,13 +248,23 @@ class OrderCreateSerializer(serializers.ModelSerializer):
     customer_name = serializers.CharField(required=False, allow_blank=True, max_length=255)
     customer_email = serializers.EmailField(required=False, allow_blank=True)
     customer_phone = serializers.CharField(required=False, allow_blank=True, max_length=20)
+    payment_method = serializers.ChoiceField(choices=['manual', 'paystack'], required=False, allow_blank=True)
 
     class Meta:
         model = Order
         fields = [
             'items', 'location_id', 'detailed_address', 'notes',
-            'customer_name', 'customer_email', 'customer_phone',
+            'customer_name', 'customer_email', 'customer_phone', 'payment_method',
         ]
+
+    def validate_payment_method(self, value):
+        from payments.options import manual_enabled, paystack_enabled
+
+        if value == 'paystack' and not paystack_enabled():
+            raise serializers.ValidationError('Card payment is coming soon. Please pay by bank transfer.')
+        if value == 'manual' and not manual_enabled():
+            raise serializers.ValidationError('Bank transfer is not available right now.')
+        return value
 
     def validate_items(self, items):
         if not items:
@@ -283,6 +345,7 @@ class OrderCreateSerializer(serializers.ModelSerializer):
             delivery_location=delivery_location,
             delivery_fee=delivery_fee,
             notes=validated_data.get('notes', ''),
+            payment_method=validated_data.get('payment_method') or '',
         )
         OrderItem.objects.bulk_create([
             OrderItem(order=order, product=products[pid], quantity=qty, price=products[pid].price)

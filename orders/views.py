@@ -42,6 +42,13 @@ def _paid_subquery():
     return Exists(Payment.objects.filter(order=OuterRef('pk'), status='successful'))
 
 
+def _review_subquery():
+    """Has a bank-transfer proof waiting for an admin to check it."""
+    from payments.models import Payment
+
+    return Exists(Payment.objects.filter(order=OuterRef('pk'), provider='manual', status='processing'))
+
+
 class OrderViewSet(viewsets.ModelViewSet):
     serializer_class = OrderSerializer
     pagination_class = None
@@ -63,7 +70,7 @@ class OrderViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         qs = Order.objects.select_related(
             'buyer', 'delivery_location', 'delivery_location__state'
-        ).prefetch_related('items__product', 'payments')
+        ).prefetch_related('items__product', 'payments', 'payments__reviewed_by')
         user = self.request.user
         if not is_site_admin(user):
             return qs.filter(buyer=user)
@@ -73,6 +80,8 @@ class OrderViewSet(viewsets.ModelViewSet):
             qs = qs.filter(status=params['status'])
         if params.get('payment') in ('paid', 'unpaid'):
             qs = qs.annotate(_paid=_paid_subquery()).filter(_paid=params['payment'] == 'paid')
+        elif params.get('payment') == 'review':
+            qs = qs.annotate(_review=_review_subquery()).filter(_review=True)
         if params.get('customer') == 'guest':
             qs = qs.filter(buyer__isnull=True)
         elif params.get('customer') == 'account':
@@ -151,7 +160,7 @@ class OrderViewSet(viewsets.ModelViewSet):
 
         order = (
             Order.objects.select_related('delivery_location', 'delivery_location__state')
-            .prefetch_related('items__product', 'payments')
+            .prefetch_related('items__product', 'payments', 'payments__reviewed_by')
             .filter(order_id=order_ref)
             .first()
         )
@@ -211,6 +220,7 @@ class OrderViewSet(viewsets.ModelViewSet):
             'orders_total': orders.count(),
             'orders_today': orders.filter(created_at__date=today).count(),
             'awaiting_payment': live.filter(_paid=False, status='pending').count(),
+            'payments_to_review': live.annotate(_review=_review_subquery()).filter(_review=True).count(),
             'to_fulfil': live.filter(status__in=['confirmed', 'processing']).count(),
             'out_for_delivery': by_status.get('shipped', 0),
             'by_status': {key: by_status.get(key, 0) for key, _ in Order.STATUS_CHOICES},

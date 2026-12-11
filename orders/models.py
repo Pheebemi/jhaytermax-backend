@@ -62,6 +62,12 @@ class Order(models.Model):
     # True while this order's items are subtracted from product stock.
     stock_reserved = models.BooleanField(default=False)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    PAYMENT_METHOD_CHOICES = [
+        ('manual', 'Bank transfer'),
+        ('paystack', 'Card / Paystack'),
+    ]
+    # How the customer chose to pay at checkout (blank for older orders).
+    payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES, blank=True)
     total_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     shipping_address = models.TextField(blank=True, help_text='Full address (kept for backward compatibility)')
     delivery_location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name='orders', null=True, blank=True)

@@ -8,12 +8,43 @@ from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 
-from accounts.permissions import is_site_admin
+from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.throttling import AnonRateThrottle
+
+from accounts.permissions import IsAdminOrReadOnly, IsSiteAdmin, is_site_admin
 
 from . import paystack
-from .models import Payment
-from .serializers import PaymentInitiateSerializer, PaymentResultSerializer, PaymentSerializer
+from .manual import ProofProblem, review_manual_payment, submit_manual_payment
+from .models import BankAccount, Payment
+from .options import manual_enabled, payment_options
+from .serializers import (
+    BankAccountSerializer,
+    ManualPaymentSerializer,
+    PaymentInitiateSerializer,
+    PaymentResultSerializer,
+    PaymentReviewSerializer,
+    PaymentSerializer,
+)
 from .utils import initiate_flutterwave_payment, mark_order_paid, verify_flutterwave_payment
+
+
+class ProofUploadThrottle(AnonRateThrottle):
+    scope = 'proof_upload'
+    rate = '20/hour'
+
+
+class BankAccountViewSet(viewsets.ModelViewSet):
+    """Accounts customers can transfer to. Public list = active ones; admins manage all."""
+
+    serializer_class = BankAccountSerializer
+    permission_classes = [IsAdminOrReadOnly]
+    pagination_class = None
+
+    def get_queryset(self):
+        qs = BankAccount.objects.all()
+        if is_site_admin(self.request.user) and (self.action != 'list' or self.request.query_params.get('all')):
+            return qs
+        return qs.filter(is_active=True)
 
 
 class PaymentViewSet(viewsets.ReadOnlyModelViewSet):
@@ -23,9 +54,64 @@ class PaymentViewSet(viewsets.ReadOnlyModelViewSet):
     def get_permissions(self):
         # Guests pay too, so starting and checking a payment needs no account.
         # Both are guarded by secrets: the order's access token, or the reference.
-        if self.action in ('initiate', 'verify', 'fee_quote'):
+        if self.action in ('initiate', 'verify', 'fee_quote', 'options', 'manual'):
             return [permissions.AllowAny()]
+        if self.action == 'review':
+            return [IsSiteAdmin()]
         return [permissions.IsAuthenticated()]
+
+    def get_throttles(self):
+        if self.action == 'manual':
+            return [ProofUploadThrottle()]
+        return super().get_throttles()
+
+    @action(detail=False, methods=['get'])
+    def options(self, request):
+        """Payment methods available at checkout, plus the bank accounts for transfers."""
+        data = payment_options()
+        accounts = BankAccount.objects.filter(is_active=True)
+        data['manual']['accounts'] = BankAccountSerializer(accounts, many=True).data
+        return Response(data)
+
+    @action(detail=False, methods=['post'], parser_classes=[MultiPartParser, FormParser])
+    def manual(self, request):
+        """Customer uploads proof of a bank transfer; it waits for an admin to check it."""
+        if not manual_enabled():
+            return Response({'error': 'Bank transfer is not available right now.'}, status=status.HTTP_400_BAD_REQUEST)
+        serializer = ManualPaymentSerializer(data=request.data, context={'request': request})
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            payment = submit_manual_payment(
+                data['order'], data['proof'], (data.get('payer_name') or '').strip(), (data.get('note') or '').strip()
+            )
+        except ProofProblem as exc:
+            return Response({'proof': [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+        order = data['order']
+        if not order.payment_method:
+            order.payment_method = 'manual'
+            order.save(update_fields=['payment_method', 'updated_at'])
+        return Response(PaymentResultSerializer(payment).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'])
+    def review(self, request, pk=None):
+        """Admin approves (order confirmed) or rejects (customer can re-upload) a transfer."""
+        payment = self.get_object()
+        serializer = PaymentReviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            review_manual_payment(
+                payment,
+                approve=serializer.validated_data['decision'] == 'approve',
+                admin=request.user,
+                note=(serializer.validated_data.get('note') or '').strip(),
+            )
+        except ProofProblem as exc:
+            return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        from orders.serializers import OrderSerializer
+
+        order = payment.order.__class__.objects.prefetch_related('items__product', 'payments').get(pk=payment.order_id)
+        return Response(OrderSerializer(order, context={'request': request}).data)
 
     @action(detail=False, methods=['get'])
     def fee_quote(self, request):

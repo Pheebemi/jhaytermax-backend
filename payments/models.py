@@ -1,5 +1,36 @@
-from django.db import models
+import os
+import uuid
+
 from django.conf import settings
+from django.core.validators import RegexValidator
+from django.db import models
+
+
+def proof_upload_path(instance, filename):
+    """Random, unguessable file names: proofs can contain the payer's bank details."""
+    ext = os.path.splitext(filename)[1].lower() or '.jpg'
+    return f"payment_proofs/{uuid.uuid4().hex}{ext}"
+
+
+class BankAccount(models.Model):
+    """An account customers can pay into by bank transfer. Managed in the admin dashboard."""
+
+    bank_name = models.CharField(max_length=100)
+    account_name = models.CharField(max_length=150)
+    account_number = models.CharField(
+        max_length=10,
+        validators=[RegexValidator(r'^\d{10}$', 'Nigerian account numbers (NUBAN) are 10 digits.')],
+    )
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['created_at']
+        unique_together = [['bank_name', 'account_number']]
+
+    def __str__(self):
+        return f"{self.bank_name} {self.account_number} ({self.account_name})"
 
 
 class Payment(models.Model):
@@ -21,6 +52,7 @@ class Payment(models.Model):
     PROVIDER_CHOICES = [
         ('flutterwave', 'Flutterwave'),
         ('paystack', 'Paystack'),
+        ('manual', 'Bank transfer (manual)'),
     ]
 
     # Existing rows were all Flutterwave; new payments use settings.PAYMENT_PROVIDER.
@@ -52,12 +84,27 @@ class Payment(models.Model):
     failure_reason = models.TextField(blank=True)
     webhook_data = models.JSONField(default=dict, blank=True)
     
+    # Manual bank transfers: the customer uploads proof, an admin approves or rejects it.
+    # While waiting for review the payment's status is 'processing'.
+    proof = models.FileField(upload_to=proof_upload_path, blank=True, null=True)
+    payer_name = models.CharField(max_length=150, blank=True, help_text='Name on the account the customer paid from')
+    customer_note = models.TextField(blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, related_name='reviewed_payments', null=True, blank=True
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_note = models.TextField(blank=True)
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     paid_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ['-created_at']
+
+    @property
+    def awaiting_review(self):
+        return self.provider == 'manual' and self.status == 'processing'
 
     def __str__(self):
         return f"{self.order.order_id} - {self.amount} {self.currency} - {self.status}"
