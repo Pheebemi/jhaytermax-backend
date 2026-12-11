@@ -8,6 +8,7 @@ from django.test import SimpleTestCase, override_settings
 from rest_framework.test import APITestCase
 
 from orders.models import Order
+from orders.testing import post_order
 from payments.models import Payment
 from payments.paystack import customer_fee, paystack_charge
 from products.models import Product
@@ -58,10 +59,10 @@ def fake_response(payload):
 class PaystackFlowTests(APITestCase):
     def setUp(self):
         product = Product.objects.create(name="Ofada rice", price=Decimal("13800"), quantity=10)
-        res = self.client.post("/api/orders/orders/", {
+        res = post_order(self.client, {
             "items": [{"product_id": product.id, "quantity": 1}],
             "customer_name": "Bola Guest", "customer_email": "bola@example.com", "customer_phone": "08031112222",
-        }, format="json")
+        })
         self.order = res.data
 
     def start_payment(self):
@@ -202,10 +203,10 @@ class ManualTransferTests(APITestCase):
         return res
 
     def place_order(self, method="manual"):
-        res = self.client.post("/api/orders/orders/", {
+        res = post_order(self.client, {
             "items": [{"product_id": self.product.id, "quantity": 2}], "payment_method": method,
             "customer_name": "Bola", "customer_email": "bola@example.com", "customer_phone": "08031112222",
-        }, format="json")
+        })
         return res
 
     def upload(self, order, file=None, token=None, **extra):
