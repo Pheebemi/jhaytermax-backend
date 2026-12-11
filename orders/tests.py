@@ -6,6 +6,7 @@ from django.test import override_settings
 from rest_framework.test import APITestCase
 
 from orders.models import Location, Order, State
+from orders.testing import post_order, shopper
 from payments.models import Payment
 from products.models import Category, Product
 
@@ -34,24 +35,44 @@ class OrderFlowTests(APITestCase):
             'customer_phone': '0803 123 4567',
         }
         payload.update(overrides)
-        return self.client.post(ORDERS, payload, format='json')
+        return post_order(self.client, payload)
 
     # --- guest checkout -------------------------------------------------
 
-    def test_guest_can_order_without_account(self):
+    def test_ordering_needs_an_account(self):
+        payload = {'items': [{'product_id': self.rice.id, 'quantity': 1}], 'location_id': self.ikeja.id,
+                   'customer_name': 'Chidi', 'customer_email': 'chidi@example.com', 'customer_phone': '08031234567'}
+        res = self.client.post(ORDERS, payload, format='json')
+        self.assertEqual(res.status_code, 401)
+        self.assertFalse(Order.objects.exists())
+
+    def test_signed_in_customer_can_order(self):
         res = self.guest_order()
         self.assertEqual(res.status_code, 201, res.data)
         self.assertTrue(res.data['access_token'])
-        self.assertTrue(res.data['is_guest'])
         order = Order.objects.get(order_id=res.data['order_id'])
-        self.assertIsNone(order.buyer)
+        self.assertEqual(order.buyer, shopper())
         self.assertEqual(order.customer_phone, '0803 123 4567')
         self.assertEqual(order.total_amount, Decimal('21500'))  # 2 x 10,000 + 1,500 delivery
 
-    def test_guest_must_give_contact_details(self):
+    def test_pickup_point_is_required_and_saved_with_the_order(self):
+        self.ikeja.pickup_point = 'Ikeja under-bridge motor park'
+        self.ikeja.save()
+        res = self.guest_order(location_id=None)
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('location_id', res.data)
+        res = self.guest_order(detailed_address='')
+        self.assertEqual(res.status_code, 201, res.data)
+        order = Order.objects.get(order_id=res.data['order_id'])
+        self.assertEqual(order.shipping_address, 'Ikeja under-bridge motor park')
+        self.ikeja.pickup_point = 'Moved'
+        self.ikeja.save()
+        order.refresh_from_db()
+        self.assertEqual(order.shipping_address, 'Ikeja under-bridge motor park')  # old orders keep their spot
+
+    def test_customer_must_give_contact_details(self):
         res = self.guest_order(customer_name='', customer_phone='', customer_email='')
         self.assertEqual(res.status_code, 400)
-        self.assertIn('customer_name', res.data)
         self.assertIn('customer_phone', res.data)
         self.assertIn('customer_email', res.data)
 
@@ -126,7 +147,8 @@ class OrderFlowTests(APITestCase):
         self.assertEqual(self.client.get(f'{ORDERS}stats/').status_code, 403)
 
     def test_admin_sees_all_orders_with_filters_and_stats(self):
-        self.guest_order()
+        # A guest order from before accounts were required
+        Order.objects.create(customer_name='Chidi Guest', customer_phone='0803 123 4567', total_amount=Decimal('21500'))
         self.client.force_authenticate(self.buyer)
         self.guest_order(customer_name='Ada Buyer')
         self.client.force_authenticate(self.admin)
@@ -169,10 +191,10 @@ class GuestPaymentTests(APITestCase):
 
     def setUp(self):
         product = Product.objects.create(name='Garri', price=Decimal('3000'), quantity=10)
-        res = self.client.post(ORDERS, {
+        res = post_order(self.client, {
             'items': [{'product_id': product.id, 'quantity': 1}],
             'customer_name': 'Bola', 'customer_email': 'bola@example.com', 'customer_phone': '08031112222',
-        }, format='json')
+        })
         self.order = res.data
         self.url = '/api/payments/payments/initiate/'
 
@@ -182,12 +204,12 @@ class GuestPaymentTests(APITestCase):
         response.raise_for_status.return_value = None
         return mock.patch('payments.utils.requests.post', return_value=response)
 
-    def test_guest_pays_with_access_token(self):
+    def test_customer_pays_with_access_token(self):
         with self.fake_flutterwave():
             res = self.client.post(self.url, {'order_id': self.order['id'], 'access_token': self.order['access_token']}, format='json')
         self.assertEqual(res.status_code, 201, res.data)
         payment = Payment.objects.get()
-        self.assertIsNone(payment.user)
+        self.assertEqual(payment.user, shopper())  # linked to the account that placed the order
         self.assertEqual(payment.customer_email, 'bola@example.com')
 
     def test_cannot_pay_for_someone_elses_order(self):
@@ -274,10 +296,10 @@ class DeliveryAreaTests(APITestCase):
         area = self.client.post('/api/orders/locations/', {'state_id': oyo.id, 'name': 'Bodija', 'delivery_fee': '2500'}, format='json').data
         product = Product.objects.create(name='Garri', price=Decimal('3000'), quantity=5)
         self.client.force_authenticate(None)
-        res = self.client.post(ORDERS, {
+        res = post_order(self.client, {
             'items': [{'product_id': product.id, 'quantity': 2}], 'location_id': area['id'],
             'customer_name': 'Bola', 'customer_email': 'b@example.com', 'customer_phone': '08031112222',
-        }, format='json')
+        })
         self.assertEqual(res.status_code, 201, res.data)
         self.assertEqual(Decimal(res.data['delivery_fee']), Decimal('2500'))
         self.assertEqual(Decimal(res.data['total_amount']), Decimal('8500'))
@@ -315,7 +337,7 @@ class DeliveryAreaTests(APITestCase):
         self.client.force_authenticate(None)
         self.assertEqual(self.client.get('/api/orders/states/').data, [])
         self.assertEqual(self.client.get(f'/api/orders/locations/{area.id}/').status_code, 404)
-        self.assertEqual(self.client.post(ORDERS, order, format='json').status_code, 400)
+        self.assertEqual(post_order(self.client, order).status_code, 400)
 
 
 class BuyerAccessTokenTests(APITestCase):
@@ -331,3 +353,9 @@ class BuyerAccessTokenTests(APITestCase):
         self.assertEqual(mine['access_token'], order['access_token'])
         self.client.force_authenticate(admin)
         self.assertIsNone(self.client.get(f"{ORDERS}{order['id']}/").data['access_token'])
+
+
+class AdminAddressTests(APITestCase):
+    def test_django_admin_lives_at_blue_not_admin(self):
+        self.assertEqual(self.client.get('/blue/login/').status_code, 200)
+        self.assertEqual(self.client.get('/admin/login/').status_code, 404)

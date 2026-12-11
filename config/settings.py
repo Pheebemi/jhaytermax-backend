@@ -50,6 +50,8 @@ if not SECRET_KEY:
 
 # Public address of the shop (Next.js frontend), used in emails and payment redirects.
 FRONTEND_URL = env("FRONTEND_URL", "http://localhost:3000").rstrip("/")
+# Address of Django's built-in admin on the API site (and of the shop's dashboard, /blue).
+DJANGO_ADMIN_PATH = env("DJANGO_ADMIN_PATH", "blue/").strip("/") + "/"
 
 ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "localhost,127.0.0.1")
 # Needed for Django admin logins over HTTPS on your domain, e.g. https://api.example.com

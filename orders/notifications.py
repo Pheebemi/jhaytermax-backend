@@ -53,12 +53,12 @@ def transfer_url(order):
 
 
 def admin_order_url(order):
-    return f"{settings.FRONTEND_URL}/admin/orders?open={order.id}"
+    return f"{settings.FRONTEND_URL}/blue/orders?open={order.id}"
 
 
 # --- Building blocks ------------------------------------------------------------------
 
-STEPS = ["Order placed", "Payment confirmed", "On the way", "Delivered"]
+STEPS = ["Order placed", "Payment confirmed", "On the way", "Picked up"]
 
 
 def _steps(reached):
@@ -82,16 +82,16 @@ def _summary(order):
     ]
     if order.delivery_location_id:
         loc = order.delivery_location
-        label = f"Delivery to {loc.name}, {loc.state.name}"
+        label = f"Pickup in {loc.name}, {loc.state.name}"
         fee = "Free" if not order.delivery_fee else naira(order.delivery_fee)
     else:
-        label, fee = "Delivery", "To be arranged"
+        label, fee = "Pickup", "To be arranged"
     return {
         "ref": order.order_id,
         "items": items,
         "delivery_label": label,
         "delivery_fee": fee,
-        "address": order.shipping_address or "",
+        "address": f"Collect at: {order.shipping_address}" if order.shipping_address else "",
         "total": naira(order.total_amount),
     }
 
@@ -321,14 +321,15 @@ STATUS_MESSAGES = {
         "subject": "Your order is on its way 🚚",
         "title": "Your order is on its way!",
         "eyebrow": "Out for delivery",
-        "body": "Good news, {name}: order {ref} has left our store. Our rider will call you on {phone} when they're close.",
+        "body": "Good news, {name}: order {ref} is on its way to your pickup point{place}. "
+                "We'll call you on {phone} as soon as it arrives so you can collect it.",
         "step": 2,
     },
     "delivered": {
-        "subject": "Delivered 🎉",
-        "title": "Delivered. Enjoy!",
-        "eyebrow": "Delivered",
-        "body": "Order {ref} has been delivered. Thank you for shopping with Jhaytermax, {name}. We hope to see you again soon!",
+        "subject": "Picked up. Enjoy! 🎉",
+        "title": "Collected. Enjoy!",
+        "eyebrow": "Picked up",
+        "body": "Order {ref} has been collected. Thank you for shopping with Jhaytermax, {name}. We hope to see you again soon!",
         "step": 3,
     },
     "cancelled": {
@@ -341,6 +342,15 @@ STATUS_MESSAGES = {
 }
 
 
+def _place(order):
+    """' in Ojota, Lagos (Ojota motor park)' or '' when unknown."""
+    if not order.delivery_location_id:
+        return ""
+    loc = order.delivery_location
+    spot = f" ({order.shipping_address})" if order.shipping_address else ""
+    return f" in {loc.name}, {loc.state.name}{spot}"
+
+
 def status_changed(order, old_status, new_status):
     if old_status == new_status or new_status not in STATUS_MESSAGES:
         return
@@ -349,7 +359,8 @@ def status_changed(order, old_status, new_status):
         f"{m['subject']} ({order.order_id})",
         [customer_email(order)],
         m["title"],
-        [m["body"].format(ref=order.order_id, name=first_name(order), phone=order.customer_phone or "your phone number")],
+        [m["body"].format(ref=order.order_id, name=first_name(order), phone=order.customer_phone or "your phone number",
+                          place=_place(order))],
         ("Shop again", f"{settings.FRONTEND_URL}/products") if new_status == "delivered" else ("View your order", track_url(order)),
         eyebrow=m["eyebrow"],
         tone="alert" if new_status == "cancelled" else None,

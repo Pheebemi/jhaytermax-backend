@@ -26,6 +26,11 @@ class Location(models.Model):
     state = models.ForeignKey(State, on_delete=models.CASCADE, related_name='locations')
     name = models.CharField(max_length=200)
     delivery_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0, help_text='Delivery fee in NGN')
+    # No doorstep delivery yet: orders are dropped where vehicles stop in this town.
+    pickup_point = models.CharField(
+        max_length=255, blank=True,
+        help_text="Where customers collect orders, e.g. 'Ojota motor park, beside the main gate'",
+    )
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -69,7 +74,7 @@ class Order(models.Model):
     # How the customer chose to pay at checkout (blank for older orders).
     payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES, blank=True)
     total_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-    shipping_address = models.TextField(blank=True, help_text='Full address (kept for backward compatibility)')
+    shipping_address = models.TextField(blank=True, help_text='Pickup point (or delivery address on older orders) at the time of the order')
     delivery_location = models.ForeignKey(Location, on_delete=models.PROTECT, related_name='orders', null=True, blank=True)
     delivery_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0, help_text='Delivery fee at time of order')
     notes = models.TextField(blank=True, help_text='Order notes or special instructions')

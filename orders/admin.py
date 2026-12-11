@@ -5,7 +5,7 @@ from .models import Order, OrderItem, State, Location
 class LocationInline(admin.TabularInline):
     model = Location
     extra = 1
-    fields = ['name', 'delivery_fee', 'is_active']
+    fields = ['name', 'pickup_point', 'delivery_fee', 'is_active']
 
 
 @admin.register(State)
@@ -18,7 +18,7 @@ class StateAdmin(admin.ModelAdmin):
 
 @admin.register(Location)
 class LocationAdmin(admin.ModelAdmin):
-    list_display = ['name', 'state', 'delivery_fee', 'is_active', 'created_at']
+    list_display = ['name', 'state', 'pickup_point', 'delivery_fee', 'is_active', 'created_at']
     list_filter = ['is_active', 'state', 'created_at']
     search_fields = ['name', 'state__name']
     list_editable = ['delivery_fee', 'is_active']

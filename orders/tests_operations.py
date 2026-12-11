@@ -17,6 +17,7 @@ from PIL import Image
 from rest_framework.test import APITestCase
 
 from orders.models import Order
+from orders.testing import post_order
 from payments.models import BankAccount, Payment
 from products.models import Product
 
@@ -52,10 +53,10 @@ class OperationsTests(APITestCase):
 
     def order(self, **extra):
         with self.captureOnCommitCallbacks(execute=True):
-            res = self.client.post("/api/orders/orders/", {
+            res = post_order(self.client, {
                 "items": [{"product_id": self.product.id, "quantity": 2}], "payment_method": "manual",
                 "customer_name": "Bola", "customer_email": "bola@example.com", "customer_phone": "08031112222", **extra,
-            }, format="json")
+            })
         self.assertEqual(res.status_code, 201, res.data)
         return res.data
 

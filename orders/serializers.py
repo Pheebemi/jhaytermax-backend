@@ -77,7 +77,10 @@ class LocationSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Location
-        fields = ['id', 'state', 'state_id', 'name', 'delivery_fee', 'is_active']
+        fields = ['id', 'state', 'state_id', 'name', 'pickup_point', 'delivery_fee', 'is_active']
+
+    def validate_pickup_point(self, value):
+        return value.strip()
 
     def validate_delivery_fee(self, value):
         if value < 0:
@@ -304,9 +307,13 @@ class OrderCreateSerializer(serializers.ModelSerializer):
         if not name:
             errors['customer_name'] = 'Please tell us your name.'
         if not phone:
-            errors['customer_phone'] = 'Please add a phone number so the rider can reach you.'
-        if not signed_in and not email:
+            errors['customer_phone'] = 'Please add a phone number so we can call you when your order arrives.'
+        if not signed_in:
+            errors['non_field_errors'] = ['Please sign in or create an account to place an order.']
+        if not email:
             errors['customer_email'] = 'Please add an email for your receipt and payment.'
+        if not attrs.get('location_id') and Location.objects.filter(is_active=True, state__is_active=True).exists():
+            errors['location_id'] = 'Please choose where you will pick up your order.'
         if errors:
             raise serializers.ValidationError(errors)
 
@@ -331,7 +338,7 @@ class OrderCreateSerializer(serializers.ModelSerializer):
                 delivery_location = Location.objects.get(id=location_id, is_active=True, state__is_active=True)
                 delivery_fee = delivery_location.delivery_fee
             except Location.DoesNotExist:
-                raise serializers.ValidationError({'location_id': 'Please choose a valid delivery area.'})
+                raise serializers.ValidationError({'location_id': 'Please choose a valid pickup location.'})
 
         # Merge duplicate lines for the same product.
         wanted = {}
@@ -351,7 +358,8 @@ class OrderCreateSerializer(serializers.ModelSerializer):
             customer_email=validated_data['customer_email'],
             customer_phone=validated_data['customer_phone'],
             total_amount=total_amount,
-            shipping_address=detailed_address,
+            # Snapshot of where to collect, so later edits to the location don't change old orders.
+            shipping_address=(delivery_location.pickup_point if delivery_location else '') or detailed_address,
             delivery_location=delivery_location,
             delivery_fee=delivery_fee,
             notes=validated_data.get('notes', ''),

@@ -57,7 +57,7 @@ class OrderViewSet(viewsets.ModelViewSet):
     http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
 
     def get_permissions(self):
-        if self.action in ('create', 'track'):
+        if self.action == 'track':
             return [permissions.AllowAny()]
         if self.action in ('update_status', 'destroy', 'stats', 'partial_update'):
             return [IsSiteAdmin()]
