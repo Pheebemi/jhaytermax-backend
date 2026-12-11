@@ -23,3 +23,12 @@ class PaymentAdmin(admin.ModelAdmin):
             'fields': ('metadata', 'failure_reason', 'webhook_data', 'created_at', 'updated_at', 'paid_at')
         }),
     )
+
+
+from .models import BankAccount  # noqa: E402
+
+
+@admin.register(BankAccount)
+class BankAccountAdmin(admin.ModelAdmin):
+    list_display = ['bank_name', 'account_name', 'account_number', 'is_active']
+    list_editable = ['is_active']

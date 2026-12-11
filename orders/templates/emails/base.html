@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>{{ title }}</title>
+<style>
+  @media (max-width: 620px) {
+    .card { width: 100% !important; border-radius: 0 !important; }
+    .pad { padding-left: 22px !important; padding-right: 22px !important; }
+    .title { font-size: 26px !important; }
+    .step-label { font-size: 10px !important; }
+  }
+  a { color: #0b5a1f; }
+</style>
+</head>
+<body style="margin:0;padding:0;background:#f3efe4;">
+{% if preheader %}<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">{{ preheader }}&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>{% endif %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f3efe4;">
+<tr><td align="center" style="padding:28px 12px;">
+
+  <table role="presentation" class="card" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;background:#ffffff;border-radius:22px;overflow:hidden;box-shadow:0 6px 24px rgba(6,54,18,0.08);">
+
+    <!-- Header -->
+    <tr><td align="center" style="background:#063612;padding:30px 24px 22px;">
+      <a href="{{ store.url }}" style="text-decoration:none;">
+        <img src="{{ store.logo }}" width="132" alt="Jhaytermax Limited" style="display:block;width:132px;max-width:132px;height:auto;border:0;color:#f8f1dc;font-family:Georgia,serif;font-size:22px;font-weight:bold;">
+      </a>
+    </td></tr>
+    <tr><td style="height:5px;line-height:5px;font-size:0;background:#f8b533;">&nbsp;</td></tr>
+
+    <!-- Hero -->
+    <tr><td class="pad" style="padding:34px 40px 8px;font-family:Arial,Helvetica,sans-serif;">
+      {% if eyebrow %}
+      <span style="display:inline-block;background:{% if tone == 'alert' %}#fdecea{% else %}#fff4d9{% endif %};color:{% if tone == 'alert' %}#a12b1f{% else %}#8a5a00{% endif %};font-size:11px;font-weight:bold;letter-spacing:1.6px;text-transform:uppercase;padding:6px 12px;border-radius:999px;">{{ eyebrow }}</span>
+      {% endif %}
+      <h1 class="title" style="margin:16px 0 14px;font-family:Georgia,'Times New Roman',serif;font-size:30px;line-height:1.2;color:#063612;font-weight:bold;">{{ title }}</h1>
+      {% for p in paragraphs %}
+      <p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#3a3a3a;">{{ p|linebreaksbr }}</p>
+      {% endfor %}
+    </td></tr>
+
+    {% if code %}
+    <!-- One-time code -->
+    <tr><td class="pad" align="center" style="padding:14px 40px 4px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#063612;border-radius:18px;">
+        <tr><td align="center" style="padding:24px 16px 10px;font-family:Arial,Helvetica,sans-serif;font-size:11px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#f8b533;">Your code</td></tr>
+        <tr><td align="center" style="padding:0 16px 8px;">
+          <!-- One unbroken string, so a single tap-and-hold or double-click selects the whole code to copy -->
+          <div style="display:inline-block;background:#ffffff;border-radius:14px;padding:12px 22px 12px 32px;font-family:'Courier New',Courier,monospace;font-size:36px;line-height:44px;font-weight:bold;letter-spacing:10px;color:#063612;-webkit-user-select:all;user-select:all;">{{ code }}</div>
+        </td></tr>
+        <tr><td align="center" style="padding:0 16px 22px;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#a9bfae;">Tap and hold (or double-click) the code to copy it</td></tr>
+      </table>
+      {% if code_note %}<p style="margin:14px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.55;color:#7c7c7c;">{{ code_note }}</p>{% endif %}
+    </td></tr>
+    {% endif %}
+
+    {% if steps %}
+    <!-- Progress -->
+    <tr><td class="pad" style="padding:14px 40px 6px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          {% for s in steps %}
+          <td align="center" valign="top" width="25%" style="font-family:Arial,Helvetica,sans-serif;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+              <td width="50%" valign="middle" style="padding:0;"><div style="height:4px;line-height:4px;font-size:0;background:{% if forloop.first %}transparent{% elif s.state != 'todo' %}#0b5a1f{% else %}#e6e1d3{% endif %};">&nbsp;</div></td>
+              <td style="padding:0;">
+                <div style="width:30px;height:30px;line-height:30px;border-radius:50%;text-align:center;font-size:13px;font-weight:bold;
+                  {% if s.state == 'done' %}background:#0b5a1f;color:#ffffff;{% elif s.state == 'current' %}background:#f8b533;color:#063612;{% else %}background:#f1ede2;color:#9a9483;{% endif %}">{% if s.state == 'done' %}&#10003;{% else %}{{ forloop.counter }}{% endif %}</div>
+              </td>
+              <td width="50%" valign="middle" style="padding:0;"><div style="height:4px;line-height:4px;font-size:0;background:{% if forloop.last %}transparent{% elif s.next_reached %}#0b5a1f{% else %}#e6e1d3{% endif %};">&nbsp;</div></td>
+            </tr></table>
+            <p class="step-label" style="margin:8px 0 0;font-size:11px;line-height:1.3;color:{% if s.state == 'todo' %}#9a9483{% else %}#063612{% endif %};font-weight:{% if s.state == 'current' %}bold{% else %}normal{% endif %};">{{ s.label }}</p>
+          </td>
+          {% endfor %}
+        </tr>
+      </table>
+    </td></tr>
+    {% endif %}
+
+    {% if panel %}
+    <!-- Highlight panel (e.g. bank details) -->
+    <tr><td class="pad" style="padding:18px 40px 4px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#fff8e6;border:1px solid #f6dc9c;border-radius:16px;">
+        <tr><td style="padding:20px 22px;font-family:Arial,Helvetica,sans-serif;">
+          <p style="margin:0 0 12px;font-size:12px;font-weight:bold;letter-spacing:1.4px;text-transform:uppercase;color:#8a5a00;">{{ panel.title }}</p>
+          {% for row in panel.rows %}
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="{% if not forloop.last %}border-bottom:1px dashed #f0d48a;{% endif %}">
+            <tr>
+              <td style="padding:9px 0;font-size:13px;color:#7a6a45;">{{ row.0 }}</td>
+              <td align="right" style="padding:9px 0;font-size:15px;color:#063612;font-weight:bold;">{{ row.1 }}</td>
+            </tr>
+          </table>
+          {% endfor %}
+          {% if panel.note %}<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:#7a6a45;">{{ panel.note }}</p>{% endif %}
+        </td></tr>
+      </table>
+    </td></tr>
+    {% endif %}
+
+    {% if button %}
+    <!-- Call to action -->
+    <tr><td class="pad" align="center" style="padding:26px 40px 8px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+        <td align="center" style="border-radius:999px;background:#063612;">
+          <a href="{{ button.url }}" style="display:inline-block;padding:15px 34px;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:999px;">{{ button.label }} &rarr;</a>
+        </td>
+      </tr></table>
+    </td></tr>
+    {% endif %}
+
+    {% if summary %}
+    <!-- Order summary -->
+    <tr><td class="pad" style="padding:24px 40px 6px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #ece7da;border-radius:16px;">
+        <tr><td style="padding:18px 22px 6px;font-family:Arial,Helvetica,sans-serif;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+            <td style="font-size:12px;font-weight:bold;letter-spacing:1.4px;text-transform:uppercase;color:#063612;">Order summary</td>
+            <td align="right" style="font-size:13px;color:#7c7c7c;">{{ summary.ref }}</td>
+          </tr></table>
+        </td></tr>
+        <tr><td style="padding:4px 22px 0;font-family:Arial,Helvetica,sans-serif;">
+          {% for item in summary.items %}
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-bottom:1px solid #f2efe6;">
+            <tr>
+              <td width="40" valign="middle" style="padding:11px 0;">
+                <span style="display:inline-block;min-width:28px;padding:4px 6px;border-radius:8px;background:#eef5ef;color:#0b5a1f;font-size:12px;font-weight:bold;text-align:center;">{{ item.qty }}&times;</span>
+              </td>
+              <td valign="middle" style="padding:11px 8px;font-size:14px;color:#2b2b2b;text-transform:capitalize;">{{ item.name }}</td>
+              <td align="right" valign="middle" style="padding:11px 0;font-size:14px;color:#2b2b2b;white-space:nowrap;">{{ item.amount }}</td>
+            </tr>
+          </table>
+          {% endfor %}
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+            <tr>
+              <td style="padding:11px 0 4px;font-size:13px;color:#6d6d6d;">{{ summary.delivery_label }}</td>
+              <td align="right" style="padding:11px 0 4px;font-size:13px;color:#6d6d6d;white-space:nowrap;">{{ summary.delivery_fee }}</td>
+            </tr>
+            {% if summary.address %}<tr><td colspan="2" style="padding:0 0 6px;font-size:12px;line-height:1.5;color:#8d8d8d;">{{ summary.address|linebreaksbr }}</td></tr>{% endif %}
+          </table>
+        </td></tr>
+        <tr><td style="padding:0 22px 18px;font-family:Arial,Helvetica,sans-serif;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#063612;border-radius:12px;">
+            <tr>
+              <td style="padding:13px 16px;font-size:14px;color:#f8f1dc;">Total</td>
+              <td align="right" style="padding:13px 16px;font-size:19px;font-weight:bold;color:#f8b533;">{{ summary.total }}</td>
+            </tr>
+          </table>
+        </td></tr>
+      </table>
+    </td></tr>
+    {% endif %}
+
+    {% if details %}
+    <!-- Plain details (shop alerts) -->
+    <tr><td class="pad" style="padding:18px 40px 4px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f7f5ef;border-radius:14px;">
+        {% for row in details %}
+        <tr>
+          <td style="padding:10px 18px;font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#7c7c7c;{% if not forloop.last %}border-bottom:1px solid #ebe7dc;{% endif %}">{{ row.0 }}</td>
+          <td align="right" style="padding:10px 18px;font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#2b2b2b;font-weight:bold;{% if not forloop.last %}border-bottom:1px solid #ebe7dc;{% endif %}">{{ row.1|linebreaksbr }}</td>
+        </tr>
+        {% endfor %}
+      </table>
+    </td></tr>
+    {% endif %}
+
+    {% if audience == "customer" %}
+    <!-- Help strip -->
+    <tr><td class="pad" style="padding:26px 40px 34px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#eef5ef;border-radius:16px;">
+        <tr><td style="padding:18px 22px;font-family:Arial,Helvetica,sans-serif;">
+          <p style="margin:0 0 4px;font-size:15px;font-weight:bold;color:#063612;">Need a hand?</p>
+          <p style="margin:0;font-size:13px;line-height:1.6;color:#4a5a4d;">
+            Just reply to this email, or chat with us on
+            <a href="https://wa.me/{{ store.whatsapp }}" style="color:#0b5a1f;font-weight:bold;">WhatsApp</a>
+            ({{ store.phone }}). We're happy to help.
+          </p>
+        </td></tr>
+      </table>
+    </td></tr>
+    {% else %}
+    <tr><td style="height:30px;line-height:30px;font-size:0;">&nbsp;</td></tr>
+    {% endif %}
+
+    <!-- Footer -->
+    <tr><td align="center" style="background:#063612;padding:26px 24px 28px;font-family:Arial,Helvetica,sans-serif;">
+      <p style="margin:0 0 14px;font-family:Georgia,serif;font-size:16px;color:#f8f1dc;font-style:italic;">Fresh from the farm, ready in your town.</p>
+      <p style="margin:0 0 16px;font-size:13px;">
+        <a href="{{ store.url }}/products" style="color:#f8b533;text-decoration:none;font-weight:bold;">Shop</a>
+        <span style="color:#3f6b4a;">&nbsp;&bull;&nbsp;</span>
+        <a href="{{ store.facebook }}" style="color:#f8b533;text-decoration:none;font-weight:bold;">Facebook</a>
+        <span style="color:#3f6b4a;">&nbsp;&bull;&nbsp;</span>
+        <a href="{{ store.instagram }}" style="color:#f8b533;text-decoration:none;font-weight:bold;">Instagram</a>
+        <span style="color:#3f6b4a;">&nbsp;&bull;&nbsp;</span>
+        <a href="https://wa.me/{{ store.whatsapp }}" style="color:#f8b533;text-decoration:none;font-weight:bold;">WhatsApp</a>
+      </p>
+      <p style="margin:0;font-size:11px;line-height:1.6;color:#a9bfae;">
+        &copy; {{ year }} Jhaytermax Limited &middot; <a href="mailto:{{ store.email }}" style="color:#a9bfae;">{{ store.email }}</a><br>
+        {% if audience == "customer" %}You're receiving this because you placed an order or requested it on jhaytermax.com.{% else %}Shop notification for the Jhaytermax team.{% endif %}
+      </p>
+    </td></tr>
+
+  </table>
+
+</td></tr>
+</table>
+</body>
+</html>

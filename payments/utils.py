@@ -8,7 +8,18 @@ from django.conf import settings
 def generate_tx_ref(order_id):
     """Generate a unique transaction reference for Flutterwave"""
     import uuid
-    return f"JHYTERMAX-{order_id}-{uuid.uuid4().hex[:8].upper()}"
+    return f"JHAYTERMAX-{order_id}-{uuid.uuid4().hex[:8].upper()}"
+
+
+def mark_order_paid(payment):
+    """A successful payment confirms its order (if it was still waiting) and tells the customer."""
+    from orders import notifications
+
+    order = payment.order
+    if order and order.status == 'pending':
+        order.status = 'confirmed'
+        order.save(update_fields=['status', 'updated_at'])
+        notifications.payment_confirmed(order)
 
 
 def initiate_flutterwave_payment(order, customer_email, customer_name, customer_phone=None, payment_method=None):
@@ -55,7 +66,7 @@ def initiate_flutterwave_payment(order, customer_email, customer_name, customer_
             "phone_number": customer_phone or "",
         },
         "customizations": {
-            "title": "Jhytermax Order Payment",
+            "title": "Jhaytermax Order Payment",
             "description": f"Payment for order {order.order_id}",
             "logo": "",  # Add logo URL if available
         },
@@ -160,6 +171,8 @@ def verify_flutterwave_payment(tx_ref):
                 payment.status = 'processing'
             
             payment.save()
+            if payment.status == 'successful':
+                mark_order_paid(payment)
             return payment
         else:
             error_msg = data.get('message', 'Transaction not found')

@@ -1,12 +1,18 @@
-Django==4.2.7
+Django>=4.2.17,<4.3
 djangorestframework==3.14.0
 django-cors-headers==4.3.1
-djangorestframework-simplejwt==5.3.0
-Pillow==10.1.0
+# 5.3.1+ no longer needs pkg_resources (removed from recent setuptools)
+djangorestframework-simplejwt==5.3.1
+# 10.4+ ships wheels for Python 3.8-3.13; older pins fail to install on newer Pythons
+Pillow>=10.4
 requests==2.31.0
 python-dotenv==1.0.0
 django-filter==23.5
-drf-yasg==1.21.7
-psycopg2-binary==2.9.9
-gunicorn==21.2.0
 whitenoise==6.6.0
+gunicorn==21.2.0
+# DATABASE_URL support: MySQL (Namecheap shared hosting) or PostgreSQL (VPS)
+dj-database-url>=2.1
+PyMySQL>=1.1
+psycopg2-binary>=2.9.9
+# Live chat AI assistant (Claude); only used when ANTHROPIC_API_KEY is set
+anthropic>=2.20,<3

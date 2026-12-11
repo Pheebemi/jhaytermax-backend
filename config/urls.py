@@ -20,13 +20,17 @@ from django.conf import settings
 from django.conf.urls.static import static
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
+    # Kept off the obvious /admin/ address; change with DJANGO_ADMIN_PATH.
+    path(settings.DJANGO_ADMIN_PATH, admin.site.urls),
     path('api/auth/', include('accounts.urls')),
     path('api/products/', include('products.urls')),
     path('api/orders/', include('orders.urls')),
     path('api/payments/', include('payments.urls')),
+    path('api/support/', include('support.urls')),
 ]
 
-# Serve media and static files in development and production
+# Development only: Django's static() helper does nothing when DEBUG is off.
+# In production, admin CSS/JS are served by WhiteNoise, and product photos by the
+# web server: point MEDIA_ROOT at the site's public folder (see DEPLOYMENT.md).
 urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
 urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
