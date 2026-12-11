@@ -151,13 +151,14 @@ class OrderSerializer(serializers.ModelSerializer):
     payment_status = serializers.SerializerMethodField()
     payment = serializers.SerializerMethodField()
     manual_payment = serializers.SerializerMethodField()
+    access_token = serializers.SerializerMethodField()
 
     class Meta:
         model = Order
         fields = [
             'id', 'order_id', 'buyer', 'buyer_username', 'buyer_email', 'is_guest',
             'customer_name', 'customer_email', 'customer_phone',
-            'status', 'payment_method', 'payment_status', 'payment', 'manual_payment',
+            'status', 'payment_method', 'payment_status', 'payment', 'manual_payment', 'access_token',
             'total_amount', 'shipping_address', 'delivery_location',
             'delivery_location_name', 'delivery_location_state', 'delivery_fee',
             'notes', 'items', 'created_at', 'updated_at'
@@ -180,6 +181,14 @@ class OrderSerializer(serializers.ModelSerializer):
             'method': paid.payment_method,
             'paid_at': paid.paid_at,
         }
+
+    def get_access_token(self, order):
+        """Only for the signed-in buyer who placed it: lets their account page link to tracking/payment."""
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if user and user.is_authenticated and order.buyer_id == user.id:
+            return order.access_token
+        return None
 
     def get_manual_payment(self, order):
         """The latest bank-transfer proof, for the admin to check (and the buyer who sent it)."""

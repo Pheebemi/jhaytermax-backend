@@ -316,3 +316,18 @@ class DeliveryAreaTests(APITestCase):
         self.assertEqual(self.client.get('/api/orders/states/').data, [])
         self.assertEqual(self.client.get(f'/api/orders/locations/{area.id}/').status_code, 404)
         self.assertEqual(self.client.post(ORDERS, order, format='json').status_code, 400)
+
+
+class BuyerAccessTokenTests(APITestCase):
+    def test_owner_gets_token_others_do_not(self):
+        product = Product.objects.create(name='Garri', price=Decimal('3000'), quantity=5)
+        buyer = User.objects.create_user('ada', 'ada@example.com', 'pass12345')
+        admin = User.objects.create_user('boss', 'boss@example.com', 'pass12345', role='admin')
+        self.client.force_authenticate(buyer)
+        order = self.client.post(ORDERS, {
+            'items': [{'product_id': product.id, 'quantity': 1}], 'customer_name': 'Ada', 'customer_phone': '08031112222',
+        }, format='json').data
+        mine = self.client.get(ORDERS).data[0]
+        self.assertEqual(mine['access_token'], order['access_token'])
+        self.client.force_authenticate(admin)
+        self.assertIsNone(self.client.get(f"{ORDERS}{order['id']}/").data['access_token'])
