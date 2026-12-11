@@ -18,7 +18,7 @@ from rest_framework.throttling import UserRateThrottle
 from accounts.permissions import is_site_admin
 from orders.models import Order
 
-from . import notifications
+from . import bot, notifications
 from .images import ChatImageProblem, clean_chat_image
 from .models import Conversation, Message
 from .serializers import ConversationSerializer, MessageSerializer
@@ -63,6 +63,9 @@ class ConversationViewSet(viewsets.ModelViewSet):
             state = self.request.query_params.get("status")
             if state in ("open", "closed"):
                 qs = qs.filter(status=state)
+            mode = self.request.query_params.get("mode")
+            if mode in ("bot", "human"):
+                qs = qs.filter(mode=mode)
             q = (self.request.query_params.get("q") or "").strip()
             if q:
                 qs = qs.filter(
@@ -93,6 +96,7 @@ class ConversationViewSet(viewsets.ModelViewSet):
 
         staff = self.staff_view() and conversation.customer_id != request.user.id
         now = timezone.now()
+        was_closed = conversation.status == "closed"
         with transaction.atomic():
             message = Message.objects.create(
                 conversation=conversation, sender=request.user, from_staff=staff, body=body,
@@ -104,14 +108,20 @@ class ConversationViewSet(viewsets.ModelViewSet):
             if staff:
                 conversation.staff_read_at = now
                 conversation.staff_typing_at = None  # message sent: stop the typing bubble
+                conversation.mode = "human"  # a person replying takes over from the assistant
             else:
                 conversation.customer_read_at = now
                 conversation.customer_typing_at = None
                 conversation.status = "open"  # a customer writing again reopens the chat
+                if was_closed and bot.enabled():
+                    conversation.mode = "bot"  # a resolved chat starts again with the assistant
             conversation.save(update_fields=["last_message_at", "last_message_preview", "staff_read_at",
-                                             "customer_read_at", "status", "staff_typing_at", "customer_typing_at"])
+                                             "customer_read_at", "status", "staff_typing_at", "customer_typing_at",
+                                             "mode"])
             if staff:
                 notifications.staff_replied(conversation, message)
+            elif conversation.mode == "bot":
+                bot.schedule(conversation.pk)  # the assistant answers; staff are emailed if it hands over
             else:
                 notifications.customer_wrote(conversation, message, first_message)
         return message, None
@@ -126,7 +136,9 @@ class ConversationViewSet(viewsets.ModelViewSet):
             order = Order.objects.filter(pk=order_id, buyer=request.user).first()
             if not order:
                 return Response({"order_id": ["Choose one of your own orders."]}, status=status.HTTP_400_BAD_REQUEST)
-        conversation = Conversation.objects.create(customer=request.user, order=order)
+        conversation = Conversation.objects.create(
+            customer=request.user, order=order, mode="bot" if bot.enabled() else "human"
+        )
         message, error = self._post_message(conversation, request, first_message=True)
         if error:
             conversation.delete()
@@ -157,12 +169,49 @@ class ConversationViewSet(viewsets.ModelViewSet):
         as_staff = self.staff_view() and conversation.customer_id != request.user.id
         field = "staff_read_at" if as_staff else "customer_read_at"
         Conversation.objects.filter(pk=conversation.pk).update(**{field: timezone.now()})
+        now = timezone.now()
         other_typing_at = conversation.customer_typing_at if as_staff else conversation.staff_typing_at
+        typing = bool(other_typing_at and (now - other_typing_at).total_seconds() < TYPING_SECONDS)
+        # The assistant writing a reply shows as typing to the customer.
+        bot_typing = bool(conversation.bot_busy_at and now - conversation.bot_busy_at < bot.BUSY_TIMEOUT)
         return Response({
             "status": conversation.status,
+            "mode": conversation.mode,
             "messages": MessageSerializer(items, many=True).data,
-            "typing": bool(other_typing_at and (timezone.now() - other_typing_at).total_seconds() < TYPING_SECONDS),
+            "typing": typing or (bot_typing and not as_staff),
+            "bot_typing": bot_typing,
         })
+
+    @action(detail=True, methods=["post"])
+    def handoff(self, request, pk=None):
+        """Pass the chat to a person. Customers use it from "Talk to a person"; staff to take over."""
+        conversation = self.get_object()
+        as_staff = self.staff_view() and conversation.customer_id != request.user.id
+        if conversation.mode != "human":
+            with transaction.atomic():
+                conversation.mode = "human"
+                conversation.handoff_reason = "Staff took over." if as_staff else "Customer asked to talk to a person."
+                conversation.save(update_fields=["mode", "handoff_reason"])
+                if not as_staff:
+                    bot._post(
+                        conversation,
+                        "Of course! I've let our team know, and someone will reply here shortly.",
+                        handoff=True,
+                        reason=conversation.handoff_reason,
+                    )
+        return Response(self.get_serializer(self.get_queryset().get(pk=conversation.pk)).data)
+
+    @action(detail=True, methods=["post"])
+    def assistant(self, request, pk=None):
+        """Staff hand the chat back to the AI assistant."""
+        conversation = self.get_object()
+        if not self.staff_view():
+            return Response({"detail": "Only staff can do this."}, status=status.HTTP_403_FORBIDDEN)
+        if not bot.enabled():
+            return Response({"detail": "The assistant isn't switched on."}, status=status.HTTP_400_BAD_REQUEST)
+        conversation.mode = "bot"
+        conversation.save(update_fields=["mode"])
+        return Response(self.get_serializer(self.get_queryset().get(pk=conversation.pk)).data)
 
     @action(detail=True, methods=["post"])
     def typing(self, request, pk=None):
@@ -188,7 +237,12 @@ class ConversationViewSet(viewsets.ModelViewSet):
         staff = self.staff_view()
         qs = self.get_queryset().filter(unread_count__gt=0)
         if staff:
-            return Response({"unread": qs.count(), "open": Conversation.objects.filter(status="open").count()})
+            # Chats the assistant is handling don't need staff yet.
+            return Response({
+                "unread": qs.filter(mode="human").count(),
+                "open": Conversation.objects.filter(status="open").count(),
+                "assistant_enabled": bot.enabled(),
+            })
         return Response({"unread": sum(c.unread_count for c in qs)})
 
 

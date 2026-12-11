@@ -14,3 +14,5 @@ gunicorn==21.2.0
 dj-database-url>=2.1
 PyMySQL>=1.1
 psycopg2-binary>=2.9.9
+# Live chat AI assistant (Claude); only used when ANTHROPIC_API_KEY is set
+anthropic>=2.20,<3

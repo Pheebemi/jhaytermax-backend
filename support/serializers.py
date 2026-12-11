@@ -18,9 +18,13 @@ class MessageSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Message
-        fields = ["id", "body", "from_staff", "sender_name", "has_image", "created_at"]
+        fields = ["id", "body", "from_staff", "from_bot", "sender_name", "has_image", "created_at"]
 
     def get_sender_name(self, obj):
+        if obj.from_bot:
+            from .bot import BOT_NAME
+
+            return BOT_NAME
         if obj.from_staff:
             first = (obj.sender.first_name if obj.sender else "").strip()
             return f"{first} · {STAFF_NAME}" if first else STAFF_NAME
@@ -39,7 +43,7 @@ class ConversationSerializer(serializers.ModelSerializer):
     class Meta:
         model = Conversation
         fields = [
-            "id", "status", "customer_name", "customer_email", "order", "order_ref",
+            "id", "status", "mode", "handoff_reason", "customer_name", "customer_email", "order", "order_ref",
             "last_message_at", "last_message_preview", "unread", "created_at",
         ]
 

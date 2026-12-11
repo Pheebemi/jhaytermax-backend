@@ -65,3 +65,26 @@ def staff_replied(conversation, message):
         ("Open the chat", f"{settings.FRONTEND_URL}/?chat=open"),
         eyebrow="Live chat",
     )
+
+
+def handed_off(conversation, reason):
+    """The assistant (or the customer) passed the chat to a person: tell the shop."""
+    from orders.notifications import _send, shop_recipients
+
+    customer = conversation.customer
+    name = f"{customer.first_name} {customer.last_name}".strip() or customer.email
+    last = conversation.messages.filter(from_staff=False).order_by("-created_at", "-id").first()
+    details = [("Customer", name), ("Email", customer.email or "-"), ("Why", reason or "-")]
+    if conversation.order_id:
+        details.append(("About order", conversation.order.order_id))
+    _send(
+        f"Chat needs you: {name}",
+        shop_recipients(),
+        f"{name} needs a person in the chat",
+        [f"The assistant passed this chat to the team. Last message from the customer:\n{_preview(last)}" if last
+         else "The assistant passed this chat to the team."],
+        ("Reply in the dashboard", f"{settings.FRONTEND_URL}/blue/chats?open={conversation.pk}"),
+        eyebrow="Live chat",
+        details=details,
+        audience="shop",
+    )
