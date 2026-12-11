@@ -39,7 +39,9 @@ Vercel's free plan and your Namecheap domain points at it.
 4. **Code:** cPanel > Git Version Control > Create > clone
    `https://github.com/Pheebemi/jhaytermax-backend.git` into e.g.
    `/home/cpaneluser/jhaytermax-backend` (outside `public_html`).
-5. **Python app:** cPanel > Setup Python App > Create Application:
+5. **Python app:** cPanel > Setup Python App > Create Application
+   (note: creating the app replaces `passenger_wsgi.py` with a placeholder; restore the
+   repo's version afterwards with `git checkout passenger_wsgi.py` or by re-uploading it):
    - Python version: **3.11** (or the newest offered, 3.10+),
    - Application root: `jhaytermax-backend`,
    - Application URL: `api.example.com`,
@@ -60,10 +62,28 @@ Vercel's free plan and your Namecheap domain points at it.
    python manage.py createsuperuser     # e.g. Kellymax
    python manage.py check --deploy
    ```
+   Set `MEDIA_ROOT` to the API site's public folder (e.g. `/home/cpaneluser/api.example.com/media`)
+   so the web server serves product photos directly (Django doesn't serve them when DEBUG is off).
    Set `PRIVATE_MEDIA_ROOT` and `BACKUP_DIR` to folders **outside** `public_html`,
    e.g. `/home/cpaneluser/jhaytermax-private` and `/home/cpaneluser/jhaytermax-backups`.
 7. **Restart:** Setup Python App > Restart (or `touch tmp/restart.txt`).
 8. **Check:** open `https://api.example.com/admin/` and sign in.
+
+**If every URL gives LiteSpeed's 404/Forbidden page** (the app works from the terminal):
+- Folders must be `755` and files `644` (`find ~/jhaytermax-backend -type d -exec chmod 755 {} +`
+  and the same with `-type f` / `644`); keep `.env` at `600`. Group-writable `775`/`664`
+  files (common after unzipping an upload) are refused.
+- Newer versions of the Python selector write extra `Deny from env=!CL_SELECTOR_DIR_RULES`
+  and `RewriteRule ^ - [F]` lines into the subdomain's `.htaccess`. Reduce the Passenger block to:
+  ```apache
+  # DO NOT REMOVE. CLOUDLINUX PASSENGER CONFIGURATION BEGIN
+  PassengerAppRoot "/home/cpaneluser/jhaytermax-backend"
+  PassengerBaseURI "/"
+  PassengerPython "/home/cpaneluser/virtualenv/jhaytermax-backend/3.12/bin/python"
+  # DO NOT REMOVE. CLOUDLINUX PASSENGER CONFIGURATION END
+  ```
+  then `touch ~/jhaytermax-backend/tmp/restart.txt`. Clicking Save/Restart in "Setup Python App"
+  may rewrite the file, so check it again afterwards.
 
 ### A2. Frontend on Vercel
 
