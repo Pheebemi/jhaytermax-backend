@@ -4,7 +4,7 @@ Every send happens after the database transaction commits and never raises:
 if the mail server is down, the order still goes through and the failure is logged.
 
 Customer emails: order placed (with how to pay), receipt received, payment
-confirmed / not confirmed, out for delivery, delivered, cancelled.
+confirmed / not confirmed, on the way to the pickup point, picked up, cancelled.
 Shop emails: new order, bank-transfer receipt to check.
 
 The HTML design lives in templates/emails/base.html; every email also has a
@@ -325,7 +325,7 @@ STATUS_MESSAGES = {
     "shipped": {
         "subject": "Your order is on its way 🚚",
         "title": "Your order is on its way!",
-        "eyebrow": "Out for delivery",
+        "eyebrow": "On the way to your town",
         "body": "Good news, {name}: order {ref} is on its way to your pickup point{place}. "
                 "We'll call you on {phone} as soon as it arrives so you can collect it.",
         "step": 2,

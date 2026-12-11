@@ -1,0 +1,42 @@
+"""Live chat between customers and the shop's staff."""
+from django.conf import settings
+from django.db import models
+
+from payments.storage import private_storage
+
+
+class Conversation(models.Model):
+    STATUS_CHOICES = [("open", "Open"), ("closed", "Closed")]
+
+    customer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="conversations")
+    # Optional: the order a complaint or question is about.
+    order = models.ForeignKey("orders.Order", on_delete=models.SET_NULL, null=True, blank=True, related_name="conversations")
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="open")
+    last_message_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    last_message_preview = models.CharField(max_length=140, blank=True)
+    # When each side last looked at the chat; messages after this are "unread" for them.
+    customer_read_at = models.DateTimeField(null=True, blank=True)
+    staff_read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-last_message_at"]
+
+    def __str__(self):
+        return f"Chat #{self.pk} with {self.customer}"
+
+
+class Message(models.Model):
+    conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="messages")
+    sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
+    from_staff = models.BooleanField(default=False)
+    body = models.TextField(blank=True)
+    # Photos (e.g. of a damaged item) are private: served only through an authenticated endpoint.
+    image = models.FileField(upload_to="chat/%Y/%m/", storage=private_storage, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def __str__(self):
+        return f"Message #{self.pk} in chat #{self.conversation_id}"

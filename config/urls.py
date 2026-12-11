@@ -26,6 +26,7 @@ urlpatterns = [
     path('api/products/', include('products.urls')),
     path('api/orders/', include('orders.urls')),
     path('api/payments/', include('payments.urls')),
+    path('api/support/', include('support.urls')),
 ]
 
 # Development only: Django's static() helper does nothing when DEBUG is off.
