@@ -27,7 +27,8 @@ def photo(name="damaged.png"):
     return SimpleUploadedFile(name, buf.getvalue(), content_type="image/png")
 
 
-@override_settings(PRIVATE_MEDIA_ROOT=TMP, STORE_NOTIFY_EMAILS=["shop@example.com"], FRONTEND_URL="https://shop.example.com")
+@override_settings(PRIVATE_MEDIA_ROOT=TMP, STORE_NOTIFY_EMAILS=["shop@example.com"], FRONTEND_URL="https://shop.example.com",
+                   CHAT_BOT_ENABLED=False)
 class LiveChatTests(APITestCase):
     @classmethod
     def tearDownClass(cls):
@@ -146,7 +147,7 @@ class LiveChatTests(APITestCase):
 
 @override_settings(
     PRIVATE_MEDIA_ROOT=TMP, STORE_NOTIFY_EMAILS=["shop@example.com"], FRONTEND_URL="https://shop.example.com",
-    CHAT_BOT_ENABLED=True, CHAT_BOT_SYNC=True,
+    CHAT_BOT_ENABLED=True, CHAT_BOT_SYNC=True, CHAT_BOT_ENGINE="claude",
 )
 class ChatAssistantTests(APITestCase):
     def setUp(self):
@@ -261,3 +262,87 @@ class ChatAssistantTests(APITestCase):
 
             create.return_value = fake_response([], stop="refusal")
             self.assertTrue(bot.ask_claude(chat)["handoff"])
+
+
+@override_settings(
+    PRIVATE_MEDIA_ROOT=TMP, STORE_NOTIFY_EMAILS=["shop@example.com"], FRONTEND_URL="https://shop.example.com",
+    CHAT_BOT_ENABLED=True, CHAT_BOT_SYNC=True, CHAT_BOT_ENGINE="rules",
+)
+class FreeAssistantTests(APITestCase):
+    """The free keyword assistant: answers from shop data, hands tricky things to a person."""
+
+    def setUp(self):
+        from orders.models import Location, State
+        from payments.models import BankAccount
+        from products.models import Category, Product
+
+        cache.clear()
+        self.ada = User.objects.create_user("ada", "ada@example.com", "pass12345", first_name="Ada", email_verified=True)
+        self.client.force_authenticate(self.ada)
+        rice = Category.objects.create(name="Rice")
+        Product.objects.create(name="Ofada rice 5kg", price=9000, quantity=20, category=Category.objects.create(name="Ofada", parent=rice))
+        Product.objects.create(name="Basmati rice 5kg", price=12000, quantity=0, category=rice)
+        Product.objects.create(name="Yam tuber", price=3500, quantity=50)
+        Location.objects.create(state=State.objects.create(name="Oyo", code="OY"), name="Ogbomosho", delivery_fee=1500, pickup_point="Main motor park")
+        BankAccount.objects.create(bank_name="First Bank", account_number="2049221246", account_name="Jhaytermax Limited")
+        self.chat_id = None
+
+    def say(self, text, **files):
+        with self.captureOnCommitCallbacks(execute=True):
+            if self.chat_id is None:
+                res = self.client.post(CHATS, {"body": text, **files}, format="multipart")
+                self.chat_id = res.data["conversation"]["id"]
+            else:
+                self.client.post(f"{CHATS}{self.chat_id}/messages/", {"body": text, **files}, format="multipart")
+        chat = Conversation.objects.get(pk=self.chat_id)
+        return chat.messages.order_by("-id").first(), chat
+
+    def test_answers_from_shop_data(self):
+        reply, chat = self.say("hello")
+        self.assertTrue(reply.from_bot)
+        self.assertIn("Hello Ada", reply.body)
+        self.assertIn("₦9,000", self.say("How much is ofada rice?")[0].body)
+        basmati = self.say("do you have basmati")[0].body
+        self.assertIn("₦12,000", basmati)
+        self.assertIn("sold out", basmati)
+        pickup = self.say("do you deliver to Ogbomosho?")[0].body
+        self.assertIn("₦1,500", pickup)
+        self.assertIn("Main motor park", pickup)
+        self.assertIn("doorstep", pickup)
+        self.assertIn("2049221246", self.say("what is your account number")[0].body)
+        self.assertIn("6-digit code", self.say("how do I order")[0].body)
+        self.assertEqual(chat.mode, "bot")
+        self.assertEqual(mail.outbox, [])  # nothing for staff
+
+    def test_order_status_only_for_own_orders(self):
+        from orders.models import Order
+
+        mine = Order.objects.create(buyer=self.ada, customer_name="Ada", total_amount=10500, status="shipped")
+        other = Order.objects.create(customer_name="Eve", total_amount=999, status="pending")
+        body = self.say("where is my order")[0].body
+        self.assertIn(mine.order_id, body)
+        self.assertIn("on the way", body)
+        body = self.say(f"status of {other.order_id}")[0].body
+        self.assertIn("couldn't find", body)
+        self.assertNotIn("999", body)
+
+    def test_hands_over_complaints_photos_and_requests_for_a_person(self):
+        reply, chat = self.say("my rice bag arrived torn")
+        self.assertTrue(chat.mode == "human" and reply.from_bot)
+        self.assertEqual(chat.handoff_reason, "Complaint or refund request.")
+        self.assertEqual(len(mail.outbox), 1)
+
+        self.chat_id = None
+        reply, chat = self.say("I want to talk to a person")
+        self.assertEqual(chat.mode, "human")
+
+        self.chat_id = None
+        reply, chat = self.say("see this", image=photo())
+        self.assertEqual(chat.mode, "human")
+
+    def test_two_unclear_messages_in_a_row_hand_over(self):
+        reply, chat = self.say("blorp zzz")
+        self.assertTrue(reply.body.startswith("Sorry, I didn't quite get that."))
+        self.assertEqual(chat.mode, "bot")
+        reply, chat = self.say("qwerty asdf")
+        self.assertEqual(chat.mode, "human")

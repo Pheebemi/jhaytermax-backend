@@ -234,10 +234,12 @@ STORE_FACEBOOK = env("STORE_FACEBOOK", "https://www.facebook.com/share/19uo8rpMS
 STORE_INSTAGRAM = env("STORE_INSTAGRAM", "https://www.instagram.com/jhaytermax")
 EMAIL_LOGO_URL = env("EMAIL_LOGO_URL", f"{FRONTEND_URL}/brand/logo-stacked-light.png")
 
-# --- Live chat AI assistant ---------------------------------------------------------------
-# Answers chat messages first and hands over to staff when it can't help. Switched on when an
-# Anthropic API key is set (ANTHROPIC_API_KEY in .env; create one at console.anthropic.com).
-CHAT_BOT_ENABLED = env_bool("CHAT_BOT_ENABLED", bool(os.environ.get("ANTHROPIC_API_KEY")))
+# --- Live chat assistant ------------------------------------------------------------------
+# Answers chat messages first and hands over to staff when it can't help.
+# "rules": free keyword-based assistant (default). "claude": AI answers via the Anthropic API,
+# used automatically when ANTHROPIC_API_KEY is set (paid; create a key at console.anthropic.com).
+CHAT_BOT_ENABLED = env_bool("CHAT_BOT_ENABLED", True)
+CHAT_BOT_ENGINE = env("CHAT_BOT_ENGINE", "claude" if os.environ.get("ANTHROPIC_API_KEY") else "rules")
 CHAT_BOT_MODEL = env("CHAT_BOT_MODEL", "claude-opus-5-5")
 CHAT_BOT_EFFORT = env("CHAT_BOT_EFFORT", "low")  # low suits quick chat answers
 # Tests run the assistant inline; on the server it replies in a background thread.

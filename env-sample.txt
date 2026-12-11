@@ -77,10 +77,12 @@ PAYSTACK_FEE_CAP=2000
 FLUTTERWAVE_SECRET_KEY=
 FLUTTERWAVE_SECRET_HASH=
 
-# ---- Live chat AI assistant (optional) --------------------------------------------------
-# Answers chat messages first and hands over to staff when it can't help.
-# Create a key at https://console.anthropic.com (API keys). Leave empty to keep chat staff-only.
+# ---- Live chat assistant ------------------------------------------------------------
+# A free, keyword-based assistant answers chat messages first (prices, pickup towns, payment,
+# ordering, order status) and hands over to staff when it can't help. On by default.
+# CHAT_BOT_ENABLED=false   # switch it off: every chat goes straight to staff
+# Optional paid upgrade: set an Anthropic API key (console.anthropic.com) and the assistant
+# uses Claude AI instead, which understands free-form questions.
 ANTHROPIC_API_KEY=
 # CHAT_BOT_MODEL=claude-opus-5-5
 # CHAT_BOT_EFFORT=low
-# CHAT_BOT_ENABLED=true   # set false to switch the assistant off without removing the key

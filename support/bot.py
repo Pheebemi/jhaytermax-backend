@@ -1,4 +1,4 @@
-"""AI assistant for the live chat.
+"""Assistant for the live chat (free rule-based by default, or AI via Claude when a key is set).
 
 When a customer writes in a chat that the assistant is handling (mode "bot"), it answers
 from what the shop knows: products and stock, pickup towns and fees, how ordering and bank
@@ -67,6 +67,15 @@ Rules:
 
 def enabled():
     return bool(settings.CHAT_BOT_ENABLED)
+
+
+def get_answer(conversation):
+    """The free rule-based assistant, or Claude when an API key is configured."""
+    if settings.CHAT_BOT_ENGINE == "claude":
+        return ask_claude(conversation)
+    from .rules_bot import answer
+
+    return answer(conversation)
 
 
 # --- Context --------------------------------------------------------------------------------
@@ -255,7 +264,7 @@ def reply(conversation_id):
             if conversation.mode != "bot" or not _needs_answer(conversation):
                 break
             try:
-                answer = ask_claude(conversation)
+                answer = get_answer(conversation)
             except Exception:  # noqa: BLE001 - any failure: a person takes over
                 logger.exception("Chat assistant failed for chat %s", conversation_id)
                 answer = {"reply": "", "handoff": True, "handoff_reason": "The assistant had a technical problem."}
