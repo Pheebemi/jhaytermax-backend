@@ -47,15 +47,11 @@
     <tr><td class="pad" align="center" style="padding:14px 40px 4px;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#063612;border-radius:18px;">
         <tr><td align="center" style="padding:24px 16px 10px;font-family:Arial,Helvetica,sans-serif;font-size:11px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#f8b533;">Your code</td></tr>
-        <tr><td align="center" style="padding:0 16px 24px;">
-          <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-            {% for d in code_digits %}
-            <td style="padding:0 4px;">
-              <div style="width:44px;height:56px;line-height:56px;border-radius:12px;background:#ffffff;text-align:center;font-family:'Courier New',Courier,monospace;font-size:30px;font-weight:bold;color:#063612;">{{ d }}</div>
-            </td>
-            {% endfor %}
-          </tr></table>
+        <tr><td align="center" style="padding:0 16px 8px;">
+          <!-- One unbroken string, so a single tap-and-hold or double-click selects the whole code to copy -->
+          <div style="display:inline-block;background:#ffffff;border-radius:14px;padding:12px 22px 12px 32px;font-family:'Courier New',Courier,monospace;font-size:36px;line-height:44px;font-weight:bold;letter-spacing:10px;color:#063612;-webkit-user-select:all;user-select:all;">{{ code }}</div>
         </td></tr>
+        <tr><td align="center" style="padding:0 16px 22px;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#a9bfae;">Tap and hold (or double-click) the code to copy it</td></tr>
       </table>
       {% if code_note %}<p style="margin:14px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.55;color:#7c7c7c;">{{ code_note }}</p>{% endif %}
     </td></tr>

@@ -167,7 +167,6 @@ def _render(title, paragraphs, button=None, *, eyebrow=None, preheader=None, ord
         "audience": audience,
         "tone": tone,
         "code": code,
-        "code_digits": list(code) if code else None,
         "code_note": code_note,
         "store": store,
         "year": timezone.localdate().year,
@@ -398,9 +397,10 @@ def verification_code(user, code, minutes):
         [user.email],
         f"Welcome to Jhaytermax, {name}!",
         [
-            "Thanks for creating an account. Enter this code on the website to confirm your email address. "
-            "Once it's confirmed you can place orders and we'll keep you updated here.",
+            "Thanks for creating an account. Tap the button below to confirm your email address, "
+            "or type the code on the website. Once it's confirmed you can place orders and we'll keep you updated here.",
         ],
+        ("Confirm my email", f"{settings.FRONTEND_URL}/verify-email?code={code}"),
         eyebrow="Confirm your email",
         preheader=f"Your code is {code}. It expires in {minutes} minutes.",
         code=code,
