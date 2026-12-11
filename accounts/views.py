@@ -71,6 +71,8 @@ class PasswordResetRequestView(APIView):
                         "This link works once and expires in 3 days. If you didn't ask for it, you can ignore this email.",
                     ],
                     ("Choose a new password", link),
+                    eyebrow="Account security",
+                    preheader="Use this link to choose a new password for your Jhaytermax account.",
                 )
         return Response({"detail": "If that email has an account, we've sent a link to reset the password."})
 

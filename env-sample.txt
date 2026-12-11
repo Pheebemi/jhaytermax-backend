@@ -30,21 +30,24 @@ DATABASE_URL=
 # BACKUP_DIR=/home/cpaneluser/jhaytermax-backups
 
 # ---- Email (order emails, receipt alerts, password resets, error reports) --------
-# Sending account. Use the support mailbox once it exists, e.g. Namecheap Private Email:
-#   EMAIL_HOST=mail.privateemail.com  EMAIL_PORT=465  EMAIL_USE_SSL=true  EMAIL_USE_TLS=false
-# Until then Gmail works: turn on 2-Step Verification for jhaytermax@gmail.com, create an
-# App Password (Google Account > Security > App passwords) and use it below.
-EMAIL_HOST=smtp.gmail.com
-EMAIL_PORT=587
-EMAIL_USE_TLS=true
-EMAIL_USE_SSL=false
-EMAIL_HOST_USER=jhaytermax@gmail.com
+# Sending account: the support@ mailbox from cPanel > Email Accounts.
+EMAIL_HOST=premium346.web-hosting.com
+EMAIL_PORT=465
+EMAIL_USE_TLS=false
+EMAIL_USE_SSL=true
+EMAIL_HOST_USER=support@jhaytermax.com
 EMAIL_HOST_PASSWORD=
-DEFAULT_FROM_EMAIL=Jhaytermax <jhaytermax@gmail.com>
+DEFAULT_FROM_EMAIL=Jhaytermax <support@jhaytermax.com>
+SERVER_EMAIL=support@jhaytermax.com
 # Who gets "new order" and "receipt to check" emails (comma-separated)
-STORE_NOTIFY_EMAILS=jhaytermax@gmail.com
+STORE_NOTIFY_EMAILS=support@jhaytermax.com,jhaytermax@gmail.com
 # Who gets crash reports from the live site
 ERROR_ALERT_EMAILS=jhaytermax@gmail.com
+# Shown in customer emails (defaults are already set; only change if they change)
+# STORE_SUPPORT_EMAIL=support@jhaytermax.com
+# STORE_PHONE=+234 814 853 0595
+# STORE_WHATSAPP=2348148530595
+# EMAIL_LOGO_URL=https://jhaytermax.com/brand/logo-stacked-light.png
 
 # ---- Shop behaviour --------------------------------------------------------------
 # Unpaid orders older than this are cancelled by the cron job (stock returned)

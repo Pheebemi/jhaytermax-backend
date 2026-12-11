@@ -124,7 +124,10 @@ if DATABASE_URL:
         pymysql.install_as_MySQLdb()
     DATABASES = {"default": dj_database_url.parse(DATABASE_URL, conn_max_age=60)}
     if DATABASES["default"]["ENGINE"] == "django.db.backends.mysql":
-        DATABASES["default"].setdefault("OPTIONS", {})["charset"] = "utf8mb4"
+        options = DATABASES["default"].setdefault("OPTIONS", {})
+        options["charset"] = "utf8mb4"
+        # Strict mode: reject bad data instead of silently truncating it.
+        options["init_command"] = "SET sql_mode='STRICT_TRANS_TABLES'"
 else:
     DATABASES = {
         "default": {
@@ -220,6 +223,13 @@ DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", f"Jhaytermax <{EMAIL_HOST_USER or
 SERVER_EMAIL = env("SERVER_EMAIL", DEFAULT_FROM_EMAIL)
 # Who gets "new order" / "receipt to check" alerts. Falls back to admin users' emails.
 STORE_NOTIFY_EMAILS = env_list("STORE_NOTIFY_EMAILS")
+# Shown in every customer email (header logo, help strip, footer).
+STORE_SUPPORT_EMAIL = env("STORE_SUPPORT_EMAIL", "support@jhaytermax.com")
+STORE_PHONE = env("STORE_PHONE", "+234 814 853 0595")
+STORE_WHATSAPP = env("STORE_WHATSAPP", "2348148530595")
+STORE_FACEBOOK = env("STORE_FACEBOOK", "https://www.facebook.com/share/19uo8rpMSN/")
+STORE_INSTAGRAM = env("STORE_INSTAGRAM", "https://www.instagram.com/jhaytermax")
+EMAIL_LOGO_URL = env("EMAIL_LOGO_URL", f"{FRONTEND_URL}/brand/logo-stacked-light.png")
 # Who gets crash reports when something breaks on the live site.
 ADMINS = [(email, email) for email in env_list("ERROR_ALERT_EMAILS")]
 

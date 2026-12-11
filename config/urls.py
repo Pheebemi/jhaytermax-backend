@@ -27,6 +27,8 @@ urlpatterns = [
     path('api/payments/', include('payments.urls')),
 ]
 
-# Serve media and static files in development and production
+# Development only: Django's static() helper does nothing when DEBUG is off.
+# In production, admin CSS/JS are served by WhiteNoise, and product photos by the
+# web server: point MEDIA_ROOT at the site's public folder (see DEPLOYMENT.md).
 urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
 urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
