@@ -187,7 +187,8 @@ class OrderSerializer(serializers.ModelSerializer):
         if not p:
             return None
         request = self.context.get('request')
-        url = p.proof.url if p.proof else None
+        # Receipts are private: this endpoint checks the viewer is an admin (or the buyer).
+        url = f"/api/payments/payments/{p.id}/proof/" if p.proof else None
         if url and request:
             url = request.build_absolute_uri(url)
         return {

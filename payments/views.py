@@ -3,6 +3,7 @@ import json
 from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
+from django.http import FileResponse, Http404
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
@@ -12,6 +13,8 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.throttling import AnonRateThrottle
 
 from accounts.permissions import IsAdminOrReadOnly, IsSiteAdmin, is_site_admin
+
+from orders import notifications
 
 from . import paystack
 from .manual import ProofProblem, review_manual_payment, submit_manual_payment
@@ -87,11 +90,25 @@ class PaymentViewSet(viewsets.ReadOnlyModelViewSet):
             )
         except ProofProblem as exc:
             return Response({'proof': [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+        notifications.receipt_received(payment)
         order = data['order']
         if not order.payment_method:
             order.payment_method = 'manual'
             order.save(update_fields=['payment_method', 'updated_at'])
         return Response(PaymentResultSerializer(payment).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['get'])
+    def proof(self, request, pk=None):
+        """The uploaded receipt, for admins (and the signed-in buyer who sent it)."""
+        payment = self.get_object()  # queryset already limits buyers to their own payments
+        if not payment.proof:
+            raise Http404("No receipt uploaded")
+        name = payment.proof.name.lower()
+        content_type = 'application/pdf' if name.endswith('.pdf') else 'image/jpeg'
+        response = FileResponse(payment.proof.open('rb'), content_type=content_type)
+        response['Cache-Control'] = 'private, no-store'
+        response['X-Content-Type-Options'] = 'nosniff'
+        return response
 
     @action(detail=True, methods=['post'])
     def review(self, request, pk=None):

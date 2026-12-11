@@ -180,7 +180,7 @@ def screenshot(name="receipt.png", size=(900, 1600)):
     return SimpleUploadedFile(name, buf.getvalue(), content_type="image/png")
 
 
-@override_settings(MEDIA_ROOT=PROOF_MEDIA, PAYMENT_PROVIDER="paystack", PAYSTACK_SECRET_KEY="")
+@override_settings(MEDIA_ROOT=PROOF_MEDIA, PRIVATE_MEDIA_ROOT=PROOF_MEDIA, PAYMENT_PROVIDER="paystack", PAYSTACK_SECRET_KEY="")
 class ManualTransferTests(APITestCase):
     @classmethod
     def tearDownClass(cls):

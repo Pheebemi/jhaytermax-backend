@@ -1,2 +1,25 @@
-# Customer bank-transfer receipts: personal data, never commit
+# Secrets and per-server settings
+.env
+config/settings_local.py
+
+# Data: never commit (contains customer details and password hashes)
+db.sqlite3
+*.sqlite3
+private_media/
+backups/
+# Customer bank-transfer receipts (older location)
 media/payment_proofs/
+
+# Python environments and build output
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+staticfiles/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

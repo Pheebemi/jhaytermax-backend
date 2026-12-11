@@ -5,6 +5,8 @@ from django.conf import settings
 from django.core.validators import RegexValidator
 from django.db import models
 
+from .storage import private_storage
+
 
 def proof_upload_path(instance, filename):
     """Random, unguessable file names: proofs can contain the payer's bank details."""
@@ -86,7 +88,8 @@ class Payment(models.Model):
     
     # Manual bank transfers: the customer uploads proof, an admin approves or rejects it.
     # While waiting for review the payment's status is 'processing'.
-    proof = models.FileField(upload_to=proof_upload_path, blank=True, null=True)
+    # Private: stored outside MEDIA_ROOT and only served through an authenticated endpoint.
+    proof = models.FileField(upload_to=proof_upload_path, storage=private_storage, blank=True, null=True)
     payer_name = models.CharField(max_length=150, blank=True, help_text='Name on the account the customer paid from')
     customer_note = models.TextField(blank=True)
     reviewed_by = models.ForeignKey(

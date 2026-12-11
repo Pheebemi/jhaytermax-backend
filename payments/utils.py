@@ -12,11 +12,14 @@ def generate_tx_ref(order_id):
 
 
 def mark_order_paid(payment):
-    """A successful payment confirms its order (if it was still waiting)."""
+    """A successful payment confirms its order (if it was still waiting) and tells the customer."""
+    from orders import notifications
+
     order = payment.order
     if order and order.status == 'pending':
         order.status = 'confirmed'
         order.save(update_fields=['status', 'updated_at'])
+        notifications.payment_confirmed(order)
 
 
 def initiate_flutterwave_payment(order, customer_email, customer_name, customer_phone=None, payment_method=None):

@@ -1,46 +1,72 @@
-# Django Configuration
-SECRET_KEY=your-super-secret-key-here-change-this
-DJANGO_SETTINGS_MODULE=config.settings
-DEBUG=False
+# Jhaytermax backend settings.
+# Copy to a file named .env next to manage.py and fill in. Never commit .env.
 
-# Database Configuration (SQLite for PythonAnywhere)
-# DATABASE_URL=sqlite:///db.sqlite3
+# ---- Core (required in production) -------------------------------------------
+DJANGO_DEBUG=false
+# Generate: python -c "import secrets; print(secrets.token_urlsafe(50))"
+SECRET_KEY=
+# Domain(s) the backend is served on, comma-separated
+ALLOWED_HOSTS=api.example.com
+# Same domain(s) with https://, needed for Django admin logins
+CSRF_TRUSTED_ORIGINS=https://api.example.com
+# The shop's public address (Next.js frontend)
+FRONTEND_URL=https://example.com
+# Sites allowed to call the API from a browser (defaults to FRONTEND_URL)
+CORS_ALLOWED_ORIGINS=https://example.com,https://www.example.com
 
-# Payments: "paystack" (default) or "flutterwave"
+# ---- Database ------------------------------------------------------------------
+# Namecheap shared hosting (MySQL from cPanel > MySQL Databases):
+#   DATABASE_URL=mysql://cpaneluser_dbuser:password@localhost:3306/cpaneluser_jhaytermax
+# VPS (PostgreSQL):
+#   DATABASE_URL=postgres://jhaytermax:password@localhost:5432/jhaytermax
+# Special characters in the password must be URL-encoded (@ -> %40, # -> %23, / -> %2F).
+DATABASE_URL=
+
+# ---- Files (optional; defaults are inside the project folder) -------------------
+# STATIC_ROOT=/home/cpaneluser/api.example.com/static
+# MEDIA_ROOT=/home/cpaneluser/api.example.com/media
+# Receipts: keep OUTSIDE public_html / any web-served folder
+# PRIVATE_MEDIA_ROOT=/home/cpaneluser/jhaytermax-private
+# BACKUP_DIR=/home/cpaneluser/jhaytermax-backups
+
+# ---- Email (order emails, receipt alerts, password resets, error reports) --------
+# Namecheap Private Email: mail.privateemail.com, port 465 with SSL (or 587 with TLS)
+EMAIL_HOST=mail.privateemail.com
+EMAIL_PORT=465
+EMAIL_USE_SSL=true
+EMAIL_USE_TLS=false
+EMAIL_HOST_USER=orders@example.com
+EMAIL_HOST_PASSWORD=
+DEFAULT_FROM_EMAIL=Jhaytermax <orders@example.com>
+# Who gets "new order" and "receipt to check" emails (comma-separated)
+STORE_NOTIFY_EMAILS=orders@example.com
+# Who gets crash reports from the live site
+ERROR_ALERT_EMAILS=you@example.com
+
+# ---- Shop behaviour --------------------------------------------------------------
+# Unpaid orders older than this are cancelled by the cron job (stock returned)
+UNPAID_ORDER_HOURS=48
+TIME_ZONE=Africa/Lagos
+
+# ---- Security (production) ---------------------------------------------------------
+SECURE_SSL_REDIRECT=true
+# Raise to 31536000 once HTTPS works on the domain
+SECURE_HSTS_SECONDS=0
+
+# ---- Payments -------------------------------------------------------------------------
+# Paystack (dashboard.paystack.com > Settings > API Keys & Webhooks).
+# Leave the secret key empty to show card payment as "Coming soon".
 PAYMENT_PROVIDER=paystack
-
-# Paystack Configuration (dashboard.paystack.com > Settings > API Keys & Webhooks)
-PAYSTACK_SECRET_KEY=sk_test_xxxxxxxxxxxxxxxxxxxx
-PAYSTACK_PUBLIC_KEY=pk_test_xxxxxxxxxxxxxxxxxxxx
-PAYSTACK_CALLBACK_URL=http://localhost:3000/payment/callback
-# Customers pay the Paystack fee on top of the order total
-PAYSTACK_PASS_FEES_TO_CUSTOMER=True
-# Paystack local fee: 1.5% + NGN 100 (100 waived under NGN 2,500), capped at NGN 2,000
+PAYSTACK_SECRET_KEY=
+PAYSTACK_PUBLIC_KEY=
+# Defaults to FRONTEND_URL/payment/callback
+# PAYSTACK_CALLBACK_URL=https://example.com/payment/callback
+PAYSTACK_PASS_FEES_TO_CUSTOMER=true
 PAYSTACK_FEE_PERCENT=1.5
 PAYSTACK_FEE_FLAT=100
 PAYSTACK_FEE_FLAT_WAIVED_UNDER=2500
 PAYSTACK_FEE_CAP=2000
 
-# Flutterwave Configuration
-FLUTTERWAVE_PUBLIC_KEY=FLWPUBK-xxxxxxxxxxxxx
-FLUTTERWAVE_SECRET_KEY=FLWSECK-xxxxxxxxxxxxx
-FLUTTERWAVE_ENCRYPTION_KEY=FLWSECK_TESTxxxxxxxxx
-FLUTTERWAVE_SECRET_HASH=your_webhook_secret_hash
-FLUTTERWAVE_SANDBOX=True
-FLUTTERWAVE_CURRENCY=NGN
-FLUTTERWAVE_REDIRECT_URL=https://yourfrontenddomain.com/payment/callback
-
-# CORS Configuration
-CORS_ALLOWED_ORIGINS=https://jhaytermax.vercel.app,https://jhay.pythonanywhere.com
-
-# Email Configuration (Optional - for future features)
-# EMAIL_HOST=smtp.gmail.com
-# EMAIL_PORT=587
-# EMAIL_USE_TLS=True
-# EMAIL_HOST_USER=your-email@gmail.com
-# EMAIL_HOST_PASSWORD=your-app-password
-
-# Redis/ Celery Configuration (Optional - for background tasks)
-# REDIS_URL=redis://localhost:6379
-# CELERY_BROKER_URL=redis://localhost:6379
-# CELERY_RESULT_BACKEND=redis://localhost:6379
+# Flutterwave (legacy; only needed to confirm old Flutterwave payments)
+FLUTTERWAVE_SECRET_KEY=
+FLUTTERWAVE_SECRET_HASH=

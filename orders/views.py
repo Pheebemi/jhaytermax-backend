@@ -12,6 +12,7 @@ from rest_framework.throttling import AnonRateThrottle
 
 from accounts.permissions import IsAdminOrReadOnly, IsSiteAdmin, is_site_admin
 
+from . import notifications
 from .models import Location, Order, State
 from .serializers import (
     LocationSerializer,
@@ -107,6 +108,7 @@ class OrderViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         order = serializer.save()
+        notifications.order_placed(order)
         data = OrderSerializer(order, context={'request': request}).data
         # Returned once, to whoever placed the order: lets a guest pay and track it.
         data['access_token'] = order.access_token
@@ -137,8 +139,10 @@ class OrderViewSet(viewsets.ModelViewSet):
             except serializers.ValidationError as exc:
                 return Response({'error': str(exc.detail.get('items', exc.detail))}, status=status.HTTP_400_BAD_REQUEST)
 
+        old_status = order.status
         order.status = new_status
         order.save(update_fields=['status', 'updated_at'])
+        notifications.status_changed(order, old_status, new_status)
         return Response(OrderSerializer(order, context={'request': request}).data)
 
     @action(detail=False, methods=['get'])

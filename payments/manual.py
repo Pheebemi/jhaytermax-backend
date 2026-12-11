@@ -73,7 +73,7 @@ def submit_manual_payment(order, proof, payer_name="", note=""):
     if payment:
         old = payment.proof.name if payment.proof else None
         payment.proof.save(cleaned.name, cleaned, save=False)
-        if old:
+        if old and old != payment.proof.name:
             payment.proof.storage.delete(old)
         payment.payer_name = payer_name
         payment.customer_note = note
@@ -121,4 +121,8 @@ def review_manual_payment(payment, approve, admin, note=""):
     payment.save()
     if approve:
         mark_order_paid(payment)
+    else:
+        from orders import notifications
+
+        notifications.payment_rejected(payment)
     return payment
